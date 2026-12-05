@@ -453,7 +453,9 @@ func TestATriggerWhoseFilterVanishedFiresOnNothing(t *testing.T) {
 
 func TestAPreviewRendersThePromptForTheUnsavedEdits(t *testing.T) {
 	t.Parallel()
-	l := buildLedger(t)
+	// The preview picks a row from the last 90 days, so the clock is stopped
+	// where the fixtures are recent.
+	l := clockedLedger(t, planClock)
 	model := newFakeModel(t, answerReply("ok"))
 	configure(l, model)
 	id := l.alex.post("/assistant-automations", suggestCategoriesBody(nil)).
