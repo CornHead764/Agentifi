@@ -2,6 +2,7 @@ package api
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -84,4 +85,16 @@ func TestALikelyMatchTwoBankAccountsShareChoosesNeither(t *testing.T) {
 		require.Equal(t, MatchTie, row.Match, row.ExternalID)
 		require.Nil(t, row.Likely, row.ExternalID)
 	}
+}
+
+func TestIgnoredAwaitingAccountNeedsAnExplicitMatch(t *testing.T) {
+	account := localAccount("Everyday", domain.KindCash, "0000")
+	account.SimpleFINAccountID = "bank-1"
+	at := time.Now()
+	account.IgnoredAt = &at
+	candidates := buildLinkCandidates([]provider.Account{bankAccount("bank-1", account.Name, account.Kind, account.MaskedNumber)}, []store.Account{account}, nil)
+	require.Len(t, candidates.Local, 1)
+	require.True(t, candidates.Local[0].Ignored)
+	require.Nil(t, candidates.Remote[0].LinkedAccountID)
+	require.Nil(t, candidates.Remote[0].Likely)
 }

@@ -397,7 +397,7 @@ func buildLinkCandidates(
 
 	claimed := map[string]uuid.UUID{}
 	for _, account := range local {
-		if account.SimpleFINAccountID != "" {
+		if !account.IsIgnored() && account.SimpleFINAccountID != "" {
 			claimed[account.SimpleFINAccountID] = account.ID
 		}
 	}
