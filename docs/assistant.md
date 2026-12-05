@@ -238,8 +238,10 @@ They live on the Assistant page and under `/assistant-automations`.
 - **Modes:** observe (answers only), propose (cards) or apply (as apply
   without asking).
 - **Runs** queue in a table and a worker takes them one at a time
-  (`AUTOMATION_WORKERS` raises that). A run can be a dry run, whose cards are
-  `simulated`.
+  (`AUTOMATION_WORKERS` raises that). Within each household and priority,
+  pending transaction runs are picked oldest transaction date first across
+  accounts. Bulk runs sit behind regular runs. With multiple workers, runs
+  can finish out of order. A run can be a dry run, whose cards are `simulated`.
 
 The built-in templates, in `domain/automations.go`, are **Suggest
 categories** on each arriving transaction (transfers skipped, propose), a

@@ -93,6 +93,43 @@ func TestSQLiteAutomationQueueOrderingAndIsolation(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSQLiteTransactionAutomationClaimsOldestAcrossAccounts(t *testing.T) {
+	st, ctx := storetest.New(t), t.Context()
+	space := storetest.NewHousehold(t, st)
+	automation := sqliteAutomation(t, st, space)
+	checking := &store.Account{Name: "Checking", Kind: domain.KindCash, Type: "checking", Currency: "USD"}
+	card := &store.Account{Name: "Card", Kind: domain.KindCreditCard, Type: "credit_card", Currency: "USD"}
+	require.NoError(t, st.CreateAccount(ctx, space, checking))
+	require.NoError(t, st.CreateAccount(ctx, space, card))
+	db, err := st.HouseholdDB(ctx, space)
+	require.NoError(t, err)
+	var queuedAt int64
+
+	queue := func(account *store.Account, day int) uuid.UUID {
+		txn := &store.Transaction{AccountID: account.ID, Date: domain.NewDate(2026, time.March, day),
+			Amount: domain.MustFromString("-10.00"), Currency: "USD", Source: domain.SourceManual}
+		require.NoError(t, st.CreateTransaction(ctx, space, txn))
+		run := store.AutomationRun{AutomationID: automation.ID, TransactionID: txn.ID,
+			FiredBy: domain.AutomationFiredByTransaction}
+		fresh, err := st.QueueAutomationRun(ctx, space, &run)
+		require.NoError(t, err)
+		require.True(t, fresh)
+		queuedAt++
+		_, err = db.Write().ExecContext(ctx, `UPDATE assistant_automation_runs SET queued_at = ? WHERE id = ?`, queuedAt, run.ID)
+		require.NoError(t, err)
+		return txn.ID
+	}
+
+	newest := queue(checking, 3)
+	oldest := queue(checking, 1)
+	middle := queue(card, 2)
+	for _, id := range []uuid.UUID{oldest, middle, newest} {
+		run, err := st.ClaimQueuedAutomationRun(ctx)
+		require.NoError(t, err)
+		require.Equal(t, id, run.TransactionID)
+	}
+}
+
 func TestSQLiteAutomationConcurrentClaims(t *testing.T) {
 	st, ctx := storetest.New(t), t.Context()
 	spaces := []store.SpaceID{storetest.NewHousehold(t, st), storetest.NewHousehold(t, st)}

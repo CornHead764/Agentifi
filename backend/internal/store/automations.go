@@ -540,12 +540,12 @@ func (s *Store) QueueAutomationRuns(
 	return queued, nil
 }
 
-// ClaimQueuedAutomationRun peeks the oldest queued run in every live household
+// ClaimQueuedAutomationRun peeks the next queued run in every live household
 // from server.db, then conditionally claims the best candidate in its file's
 // write transaction. A lost race restarts the sweep; no run can be claimed twice.
-// Ordering is bulk last, queued_at, id, household id. This is oldest-first among
-// the observed candidates, not a cross-file snapshot: concurrent inserts can
-// arrive after a file was peeked. Continuous non-bulk traffic can starve bulk.
+// Within a household and priority, transaction runs use the transaction date.
+// Other runs use the day they were queued. Household candidates compete by
+// bulk priority and queue time. Continuous non-bulk traffic can starve bulk.
 func (s *Store) ClaimQueuedAutomationRun(ctx context.Context) (AutomationRun, error) {
 	for {
 		if err := ctx.Err(); err != nil {
@@ -568,8 +568,12 @@ func (s *Store) ClaimQueuedAutomationRun(ctx context.Context) (AutomationRun, er
 			one := AutomationRun{SpaceID: id}
 			var queued int64
 			err = db.Read().QueryRowContext(ctx,
-				`SELECT id, bulk, queued_at FROM assistant_automation_runs
-				 WHERE status = ? ORDER BY bulk, queued_at, id LIMIT 1`,
+				`SELECT r.id, r.bulk, r.queued_at
+				 FROM assistant_automation_runs r
+				 LEFT JOIN transactions t ON t.id = r.transaction_id
+				 WHERE r.status = ?
+				 ORDER BY r.bulk, COALESCE(t.date, date(r.queued_at / 1000.0, 'unixepoch')),
+				          r.queued_at, r.id LIMIT 1`,
 				domain.AutomationRunQueued).Scan(&one.ID, &one.Bulk, &queued)
 			one.QueuedAt = fromUnixMillis(queued)
 			if errors.Is(err, sql.ErrNoRows) {
