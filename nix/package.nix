@@ -42,7 +42,7 @@ buildGoModule {
   modRoot = "backend";
   # Update when backend/go.sum changes: set to lib.fakeHash, build, and copy
   # the hash from the error.
-  vendorHash = "sha256-yUzXC2TQtGNGlmPZIvstEPidMPBkGE+7izDqYUBlnXk=";
+  vendorHash = "sha256-rWTQ9BDa4LrdJOvz8pgp5XKq8hFsuBvgLFHTfmKKy/4=";
 
   subPackages = [ "cmd/agentifi" ];
   env.CGO_ENABLED = 0;

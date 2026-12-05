@@ -22,6 +22,7 @@ func New() *Registry {
 	return NewWith(
 		NewAlliant(),
 		NewSpectrum(),
+		NewFrontier(),
 		NewWeEnergies(),
 		NewErie(),
 		NewTMobile(),

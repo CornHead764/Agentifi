@@ -446,6 +446,31 @@ func TestBillsPullPutsRightALabelThatIsStillTheProvidersOwn(t *testing.T) {
 	}, labels, "a label somebody wrote is kept, and an account not on file is not added by its label alone")
 }
 
+func TestBillsPullUsesTheDiscoveredLabelForANewBilledAccount(t *testing.T) {
+	fixture := newBridgeFixture(t, domain.BillerFrontier)
+	statement := pulledStatement("stmt-1", "2026-10-26", "120.00")
+	statement["subaccount"] = "00000000000001234"
+	answer := okPull(`{"token":"rolled-two"}`, statement)
+	answer["subaccounts"] = []provider.BillSubaccountRef{
+		{ExternalID: "00000000000001234", Label: "••••1234 · Frontier", MaskedNumber: "••••1234"},
+	}
+	fixture.agent.answers = []map[string]any{answer}
+
+	result, err := fixture.bills.Pull(t.Context(), fixture.space, fixture.connection.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.New)
+	held, err := fixture.bills.store.ListBillSubaccounts(t.Context(), fixture.space, fixture.connection.ID)
+	require.NoError(t, err)
+	require.Len(t, held, 2)
+	for _, one := range held {
+		if one.ExternalID == statement["subaccount"] {
+			require.Equal(t, "••••1234 · Frontier", one.Label)
+			require.Equal(t, "••••1234", one.MaskedNumber)
+		}
+	}
+	require.NotContains(t, strings.Join(result.Notes, " "), "00000000000001234")
+}
+
 func TestBillsPullStoresTheStatementOnceAcrossTwoPulls(t *testing.T) {
 	// known_documents stops the engine fetching the statement again, and the
 	// content hash stops it being stored twice.

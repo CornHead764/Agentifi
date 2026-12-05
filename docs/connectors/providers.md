@@ -10,6 +10,7 @@ connecting, pulling and the mailbox work for all of them is in
 | Alliant Energy | API | none (calls run in a page) | none | PDF | token refresh |
 | Erie Insurance | browser | Chrome | authenticator or text, every sign-in | PDF | 7 days |
 | Spectrum | browser | Chrome | text or e-mail | PDF | 7 days |
+| Frontier | browser | Chrome | unverified | up to three statement PDFs | none |
 | We Energies | browser | Chrome | none | PDF | daily |
 | T-Mobile | browser | Chrome | authenticator | PDF | 7 days |
 | Apple | e-mail | none | none | none | none |
@@ -163,6 +164,21 @@ the connection's rule supplies the autopay day. Mobile accounts and a second
 core account on one login are not read. The statement mail states no due
 date, so its parser uses the autopay date as the due date and says so in a
 note.
+
+## Frontier
+
+**Signs into** [MyFrontier](https://frontier.com/login) using the shared Chrome
+sign-in flow. My Billing is at `/pages/account/billing`.
+
+**Reads** the current balance from My Billing, downloads its current
+statement, and decodes the statement's IBM-encoded text when needed. The
+statement identifies the account and billing date. Frontier schedules Auto
+Pay on the due date. If My Billing cannot show a live balance, an upcoming
+statement supplies the billed amount. Conflicting due dates stop the pull
+from filing that bill. The reader checks up to three recent statements and
+files an older one as paid when the next statement shows its balance was
+covered by a payment and the older statement has a readable due date.
+Second-factor behavior and session lifetime still need live verification.
 
 ## We Energies
 

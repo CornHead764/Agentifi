@@ -9,6 +9,7 @@ export type BillerId =
   | 'alliant'
   | 'erie'
   | 'spectrum'
+  | 'frontier'
   | 'we-energies'
   | 't-mobile'
   | 'apple'
@@ -67,6 +68,12 @@ export const BILLERS: readonly Biller[] = [
     id: 'spectrum', name: 'Spectrum',
     access: 'browser',
     homeUrl: 'https://www.spectrum.net',
+    hasDocuments: true,
+  },
+  {
+    id: 'frontier', name: 'Frontier',
+    access: 'browser',
+    homeUrl: 'https://frontier.com/login',
     hasDocuments: true,
   },
   {

@@ -424,6 +424,9 @@ type BillPullRequest struct {
 	SessionState string
 	// Empty means everything the login bills.
 	Subaccounts []string
+	// DiscoverSubaccounts allows a provider to recover a connection that
+	// has never discovered an account.
+	DiscoverSubaccounts bool
 	// KnownDocuments are fetched once rather than every night.
 	KnownDocuments []string
 	// Credential is what a provider with no kept session signs in with; nothing

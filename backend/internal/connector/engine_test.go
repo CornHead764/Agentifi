@@ -135,6 +135,33 @@ func TestAPullAnswersBillsAndADocumentRefAndTheRefReadsOnce(t *testing.T) {
 		"a ref is good for one read")
 }
 
+func TestAPullUsesThePDFItAlreadyDownloaded(t *testing.T) {
+	module := newFakeAPI()
+	document := &billers.Document{Bytes: []byte("%PDF-1.4 invented"), ContentType: "application/pdf", Filename: "cached.pdf"}
+	module.fetchBills = func(call billers.Call) (billers.Pull, error) {
+		bill := fakeBill()
+		return billers.Pull{Bills: []billers.Bill{bill}, Documents: map[string]*billers.Document{bill.ExternalID: document}}, nil
+	}
+	engine := testEngine(t, module, nil)
+	request := provider.BillPullRequest{Provider: "alliant",
+		SessionState: string(fakeSession("fake-token", time.Now().Add(time.Hour), false))}
+	out, err := engine.Pull(t.Context(), request)
+	require.NoError(t, err)
+	require.Len(t, out.Bills, 1)
+	require.NotNil(t, out.Bills[0].Document)
+	data, _, filename, err := engine.FetchDocument(t.Context(), out.Bills[0].Document.Ref)
+	require.NoError(t, err)
+	require.Equal(t, document.Bytes, data)
+	require.Equal(t, document.Filename, filename)
+	require.Zero(t, module.documents)
+
+	request.KnownDocuments = []string{fakeBill().ExternalID}
+	out, err = engine.Pull(t.Context(), request)
+	require.NoError(t, err)
+	require.Nil(t, out.Bills[0].Document)
+	require.Zero(t, module.documents)
+}
+
 func TestKnownDocumentsKeepsADailyPullFromFetchingTheSameStatementTwice(t *testing.T) {
 	module := newFakeAPI()
 	module.document = &billers.Document{Bytes: []byte("%PDF-"), ContentType: "application/pdf"}

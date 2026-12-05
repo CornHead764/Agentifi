@@ -1616,7 +1616,8 @@ func (b *Bills) pullOnce(
 		Provider: string(connection.Biller), Profile: billProfileID(connection),
 		Site:         connection.Site,
 		SessionState: session, Credential: credential,
-		SecondFactor: string(connection.SecondFactor),
+		SecondFactor:        string(connection.SecondFactor),
+		DiscoverSubaccounts: len(subaccounts) == 0,
 	}
 	for _, one := range subaccounts {
 		if one.IsSelected {
@@ -1785,6 +1786,11 @@ func (b *Bills) apply(
 		return BillPullResult{}, err
 	}
 
+	discovered := make(map[string]provider.BillSubaccountRef, len(pulled.Subaccounts))
+	for _, one := range pulled.Subaccounts {
+		discovered[one.ExternalID] = one
+	}
+
 	subaccountOf := func(external string) (store.BillSubaccount, error) {
 		subaccount, held := known[external]
 		if held {
@@ -1792,16 +1798,17 @@ func (b *Bills) apply(
 		}
 		// The pull is the authority on what a login bills: a premise that appeared
 		// since the connect is a row to add.
+		ref := discovered[external]
 		subaccount = store.BillSubaccount{
 			ConnectionID: connection.ID, ExternalID: external,
-			Label: external, IsSelected: true,
+			Label: cmp.Or(ref.Label, external), MaskedNumber: ref.MaskedNumber, IsSelected: true,
 		}
 		if err := b.store.UpsertBillSubaccount(ctx, spaceID, &subaccount); err != nil {
 			return store.BillSubaccount{}, err
 		}
 		known[external] = subaccount
 		out.Notes = append(out.Notes, fmt.Sprintf(
-			"%s billed %q, which was not on file; it was added", connection.DisplayName(), external))
+			"%s billed %q, which was not on file; it was added", connection.DisplayName(), cmp.Or(subaccount.MaskedNumber, subaccount.Label)))
 		return subaccount, nil
 	}
 

@@ -57,16 +57,19 @@ export function MatchAccountsCard({
   const [chosen, setChosen] = useState<Record<string, string>>({})
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [under, setUnder] = useState('1.00')
+  const [bank, setBank] = useState<string | null>(null)
   const busy = finish.isPending
 
   const remote = candidates.data?.remote ?? []
   const local = candidates.data?.local ?? []
   const values = resolveChoices(remote, local, chosen)
   const valueOf = (one: RemoteAccount) => values[one.external_id]
+  const banks = [...new Set(remote.map((one) => one.institution).filter(Boolean))].sort()
   // An account set not to import leaves the table for the Not imported list.
   const importing = remote.filter((one) => valueOf(one) !== IGNORE)
+  const visible = importing.filter((one) => bank === null || one.institution === bank)
   const skipping = remote.filter((one) => valueOf(one) === IGNORE)
-  const picked = importing.filter((one) => selected.has(one.external_id))
+  const picked = visible.filter((one) => selected.has(one.external_id))
   const threshold = parseAmountInput(under)
   const refused = candidates.data?.ignored ?? []
 
@@ -102,7 +105,7 @@ export function MatchAccountsCard({
       { onSuccess: () => onDone?.() },
     )
 
-  const everySelected = importing.length > 0 && picked.length === importing.length
+  const everySelected = visible.length > 0 && picked.length === visible.length
 
   return (
     <Card
@@ -111,7 +114,7 @@ export function MatchAccountsCard({
           <Landmark size={16} aria-hidden="true" /> Match {connection.name} to your accounts
         </>
       }
-      subtitle="Nothing imports until you finish. A paired account keeps its name and history."
+      subtitle="Choose the Agentifi account each bank feed should update. Matching keeps the account’s name and transaction history."
       actions={
         <>
           {onDone ? (
@@ -122,7 +125,7 @@ export function MatchAccountsCard({
           <Button
             variant="primary"
             size="sm"
-            disabled={busy || candidates.isPending}
+            disabled={busy || !candidates.isSuccess}
             onClick={finishAndSync}
           >
             {busy ? 'Finishing…' : 'Finish and sync'}
@@ -152,7 +155,27 @@ export function MatchAccountsCard({
         </Callout>
       ) : null}
 
-      {importing.length > 0 ? (
+      {banks.length > 1 ? (
+        <div className="toolbar match-bulk">
+          <OptionSelect
+            aria-label="Filter bank feeds by institution"
+            size="sm"
+            value={bank === null ? 'all' : `bank:${bank}`}
+            onValueChange={(next) => {
+              setBank(next === 'all' ? null : next.slice('bank:'.length))
+              setSelected(new Set())
+            }}
+            options={[
+              { value: 'all', label: 'All banks' },
+              ...banks.map((name) => ({ value: `bank:${name}`, label: name })),
+            ]}
+          />
+        </div>
+      ) : null}
+      {bank !== null && visible.length === 0 && importing.length > 0 ? (
+        <EmptyState title="No feeds to match at this bank" />
+      ) : null}
+      {visible.length > 0 ? (
         <>
           <div className="toolbar match-bulk">
             <span className="toolbar__note">Select balances under</span>
@@ -171,7 +194,7 @@ export function MatchAccountsCard({
                 if (threshold === null) return
                 setSelected(
                   new Set(
-                    importing
+                    visible
                       .filter((one) => isUnderBalance(one.balance, threshold.cents))
                       .map((one) => one.external_id),
                   ),
@@ -195,21 +218,21 @@ export function MatchAccountsCard({
                     checked={everySelected ? true : picked.length > 0 ? 'indeterminate' : false}
                     onCheckedChange={() =>
                       setSelected(
-                        everySelected ? new Set() : new Set(importing.map((one) => one.external_id)),
+                        everySelected ? new Set() : new Set(visible.map((one) => one.external_id)),
                       )
                     }
                   />
                 </Th>
-                <Th>At the bank</Th>
+                <Th>Bank feed</Th>
                 <Th numeric>Balance</Th>
                 <Th>
                   <span className="visually-hidden">pairs with</span>
                 </Th>
-                <Th className="match__pair">Your account</Th>
+                <Th className="match__pair">Agentifi account</Th>
               </tr>
             </thead>
             <tbody>
-              {importing.map((one) => {
+              {visible.map((one) => {
                 const name = accountDisplayName(one.name)
                 const about = [one.institution, accountTypeLabel(one.kind), maskedNumber(one.masked_number)]
                   .filter(Boolean)
@@ -301,7 +324,9 @@ export function MatchAccountsCard({
 }
 
 function label(target: LinkTarget, remote: RemoteAccount): string {
-  const likely = remote.likely === target.id ? ' — likely match' : ''
+  const status = target.ignored
+    ? ' — restore and link'
+    : remote.likely === target.id ? ' — likely match' : ''
   const masked = maskedNumber(target.masked_number)
-  return `${target.name}${masked === null ? '' : ` ${masked}`}${likely}`
+  return `${target.name}${masked === null ? '' : ` ${masked}`}${status}`
 }

@@ -122,6 +122,7 @@ export interface LinkTarget {
   /** Becomes the sync floor if paired, so the bank's backfill does not duplicate history. */
   sync_floor_on: string | null
   linked_to: string
+  ignored?: boolean
 }
 
 /**
@@ -206,7 +207,7 @@ export function useFinishLinking() {
   return useInvalidatingMutation(
     ({ id, choices }: { id: Uuid; choices: LinkChoice[] }) =>
       api.post<Connection>(`/connections/${id}/links/finish`, { choices }),
-    CONNECTION_WRITE,
+    (cache) => void cache.invalidateQueries(),
     { onSuccess: (connection) => storeConnection(client, connection) },
   )
 }

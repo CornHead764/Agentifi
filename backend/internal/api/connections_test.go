@@ -201,9 +201,23 @@ func waitForSync(t *testing.T, c *client, id string) map[string]any {
 	return progress
 }
 
-func TestFinishingPairsTheAccountAtOnceAndStartsTheSync(t *testing.T) {
+func TestMatchingRestoresAnIgnoredAccountAndKeepsItsHistory(t *testing.T) {
 	t.Parallel()
 	l := buildLedger(t)
+	space := store.SpaceIDOf(l.id("space"))
+	account := &store.Account{
+		Name: "Bridge Checking", Kind: domain.KindCash, Type: "checking", Currency: "USD",
+	}
+	require.NoError(t, db(t).CreateAccount(t.Context(), space, account))
+	txn := &store.Transaction{
+		AccountID: account.ID, Date: domain.NewDate(2026, time.March, 15),
+		Amount: domain.MustFromString("-25.00"), Currency: "USD",
+		StatementName: "GROCERY", Payee: "Grocery", Source: domain.SourceSync,
+	}
+	require.NoError(t, db(t).CreateTransaction(t.Context(), space, txn))
+	_, err := db(t).SetAccountsIgnored(t.Context(), space, []uuid.UUID{account.ID}, true)
+	require.NoError(t, err)
+
 	bridge := simplefinBridge(t, oneBridgeAccount)
 	c := connectionsClient(t, l, "alex", true)
 	created := c.post("/connections", map[string]any{
@@ -211,22 +225,31 @@ func TestFinishingPairsTheAccountAtOnceAndStartsTheSync(t *testing.T) {
 	}).requireStatus(http.StatusCreated).json()
 	id := created["id"].(string)
 
-	local := c.get("/connections/" + id + "/candidates").requireStatus(http.StatusOK).
-		json()["local"].([]any)
-	mine := local[0].(map[string]any)
+	candidates := c.get("/connections/" + id + "/candidates").requireStatus(http.StatusOK).json()
+	var offered map[string]any
+	for _, value := range candidates["local"].([]any) {
+		one := value.(map[string]any)
+		if one["id"] == account.ID.String() {
+			offered = one
+			break
+		}
+	}
+	require.NotNil(t, offered)
+	require.Equal(t, true, offered["ignored"])
+	require.NotEqual(t, account.ID.String(), candidates["remote"].([]any)[0].(map[string]any)["likely"])
 
 	finished := c.post("/connections/"+id+"/links/finish", map[string]any{
-		"choices": []map[string]any{{"external_id": "acc-1", "action": "link", "account_id": mine["id"]}},
+		"choices": []map[string]any{{"external_id": "acc-1", "action": "link", "account_id": account.ID}},
 	}).requireStatus(http.StatusOK).json()
 	require.Equal(t, "active", finished["status"])
 	require.NotNil(t, finished["sync"], "finishing did not start the sync")
 
 	paired := func() int {
 		matching := 0
-		for _, account := range c.get("/accounts").requireStatus(http.StatusOK).list() {
-			if account["connection_id"] == id {
+		for _, one := range c.get("/accounts").requireStatus(http.StatusOK).list() {
+			if one["connection_id"] == id {
 				matching++
-				require.Equal(t, mine["id"], account["id"],
+				require.Equal(t, account.ID.String(), one["id"],
 					"a second account was created beside the one it was pointed at")
 			}
 		}
@@ -236,6 +259,9 @@ func TestFinishingPairsTheAccountAtOnceAndStartsTheSync(t *testing.T) {
 
 	require.Equal(t, "succeeded", waitForSync(t, c, id)["state"])
 	require.Equal(t, 1, paired())
+	kept := c.get("/transactions/" + txn.ID.String()).requireStatus(http.StatusOK).json()
+	require.Equal(t, account.ID.String(), kept["account_id"])
+	require.Equal(t, "-25.00", kept["amount"])
 }
 
 func TestAFinishThatPairsOneAccountTwiceIsRefused(t *testing.T) {

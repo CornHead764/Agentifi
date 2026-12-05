@@ -19,6 +19,7 @@ const (
 	BillerNorthwesternMutual BillerID = "northwestern-mutual"
 	BillerRsyncNet           BillerID = "rsync-net"
 	BillerSpectrum           BillerID = "spectrum"
+	BillerFrontier           BillerID = "frontier"
 	BillerTMobile            BillerID = "t-mobile"
 	BillerTruGreen           BillerID = "trugreen"
 	BillerWeEnergies         BillerID = "we-energies"
@@ -151,6 +152,10 @@ var Billers = []Biller{
 		ID: BillerSpectrum, Name: "Spectrum", Access: AccessBrowser,
 		Home: "https://www.spectrum.net", HasDocuments: true,
 		Challenges: []BillChallengeKind{ChallengeSMS, ChallengeEmail}, KeepaliveDays: 7,
+	},
+	{
+		ID: BillerFrontier, Name: "Frontier", Access: AccessBrowser,
+		Home: "https://frontier.com/login", HasDocuments: true, ReportsAutopay: true,
 	},
 	{
 		// The portal asks for no second factor. Its Azure AD B2C sign-in

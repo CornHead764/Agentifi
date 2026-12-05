@@ -94,6 +94,7 @@ describe('the match screen', () => {
 
   it('offers to select every account and the small balances', () => {
     const markup = render()
+    expect(markup).toContain('aria-label="Filter bank feeds by institution"')
     expect(markup).toContain('aria-label="Select every account"')
     expect(markup).toContain('Select balances under')
     expect(markup).toContain('Do not import')

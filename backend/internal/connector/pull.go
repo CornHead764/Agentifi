@@ -149,6 +149,7 @@ func (e Bills) runPull(
 
 	call := e.call(ctx, s)
 	call.Subaccounts = request.Subaccounts
+	call.DiscoverSubaccounts = request.DiscoverSubaccounts
 
 	result, err := module.FetchBills(call)
 	if errors.Is(err, billers.ErrNeedsSignIn) {
@@ -257,7 +258,7 @@ func (e Bills) runPull(
 	if len(result.Session) > 0 {
 		s.kept = result.Session
 	}
-	e.attachDocuments(ctx, s, module, result.Bills, request.KnownDocuments)
+	e.attachDocuments(ctx, s, module, result.Bills, result.Documents, request.KnownDocuments)
 
 	if opened := s.Opened(); opened != nil && opened.PinCookies != nil {
 		opened.PinCookies(s.notes.Trace)
@@ -317,6 +318,7 @@ func (e Bills) refetch(
 ) (billers.Pull, error) {
 	call := e.call(ctx, s)
 	call.Subaccounts = request.Subaccounts
+	call.DiscoverSubaccounts = request.DiscoverSubaccounts
 	retried := s.notes.Len()
 	result, err := module.FetchBills(call)
 	if errors.Is(err, billers.ErrNeedsSignIn) {
@@ -474,7 +476,8 @@ func (e Bills) browserSignIn(s *session, credentials billers.Credentials) (bille
 }
 
 func (e *Engine) attachDocuments(
-	ctx context.Context, s *session, module billers.Module, bills []billers.Bill, known []string,
+	ctx context.Context, s *session, module billers.Module, bills []billers.Bill,
+	downloaded map[string]*billers.Document, known []string,
 ) {
 	biller, found := domain.BillerByID(module.ID())
 	if !found || !biller.HasDocuments {
@@ -489,7 +492,11 @@ func (e *Engine) attachDocuments(
 		if already[bills[i].ExternalID] {
 			continue
 		}
-		document, err := module.FetchDocument(call, bills[i])
+		document := downloaded[bills[i].ExternalID]
+		var err error
+		if document == nil {
+			document, err = module.FetchDocument(call, bills[i])
+		}
 		if err != nil {
 			s.notes.Addf("the statement for %s could not be fetched: %v", bills[i].ExternalID, err)
 			continue

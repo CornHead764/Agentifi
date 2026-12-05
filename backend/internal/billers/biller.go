@@ -145,6 +145,8 @@ type Payment = provider.WirePayment
 // Pull is what a module found, or why it could not look.
 type Pull struct {
 	Bills []Bill
+	// Documents already downloaded while reading statements, keyed by bill ID.
+	Documents map[string]*Document
 	// Payments are the money the provider says it received, at a provider
 	// whose statements are receipts (catalogue Medical).
 	Payments []Payment
@@ -177,7 +179,8 @@ type Call struct {
 	Fetch browser.Fetcher
 	// Subaccounts are the provider's own keys for what to read. Empty means
 	// the module was asked for nothing.
-	Subaccounts []string
+	Subaccounts         []string
+	DiscoverSubaccounts bool
 	// Site is the deployment at a per-customer provider (see SiteModule). The
 	// module is already aimed at it; this is for a reader that must put the slug
 	// in a path or payload. Empty at every shared provider.
