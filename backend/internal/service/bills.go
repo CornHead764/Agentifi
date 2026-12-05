@@ -1616,7 +1616,8 @@ func (b *Bills) pullOnce(
 		Provider: string(connection.Biller), Profile: billProfileID(connection),
 		Site:         connection.Site,
 		SessionState: session, Credential: credential,
-		SecondFactor: string(connection.SecondFactor),
+		SecondFactor:        string(connection.SecondFactor),
+		DiscoverSubaccounts: len(subaccounts) == 0,
 	}
 	for _, one := range subaccounts {
 		if one.IsSelected {
