@@ -216,6 +216,7 @@ type LinkTargetResponse struct {
 	SyncFloorOn *Date `json:"sync_floor_on"`
 	// LinkedTo names the provider account already chosen for it, if any.
 	LinkedTo string `json:"linked_to"`
+	Ignored  bool   `json:"ignored"`
 }
 
 // FinishRequest is the match screen's every answer, applied together.
@@ -248,7 +249,7 @@ func listLinkCandidates(env *Env, w http.ResponseWriter, r *http.Request, sp aut
 		return err
 	}
 
-	accounts, err := env.DB.ListAccounts(r.Context(), sp.ID(), store.AccountQuery{})
+	accounts, err := env.DB.ListAccounts(r.Context(), sp.ID(), store.AccountQuery{IncludeIgnored: true})
 	if err != nil {
 		return err
 	}
@@ -261,7 +262,7 @@ func listLinkCandidates(env *Env, w http.ResponseWriter, r *http.Request, sp aut
 	// pairing shows. Another feed's account is never a candidate.
 	local := make([]store.Account, 0, len(accounts))
 	for _, account := range accounts {
-		if account.ConnectionID == uuid.Nil || account.ConnectionID == connection.ID {
+		if account.ConnectionID == uuid.Nil || (account.ConnectionID == connection.ID && !account.IsIgnored()) {
 			local = append(local, account)
 		}
 	}
@@ -447,6 +448,7 @@ func buildLinkCandidates(
 			MaskedNumber: account.MaskedNumber,
 			Balance:      balances[account.ID],
 			LinkedTo:     byExternal[account.ID],
+			Ignored:      account.IsIgnored(),
 		}
 		if !account.SyncFloorOn.IsZero() {
 			floor := Date(account.SyncFloorOn)
@@ -479,6 +481,9 @@ func rankCandidates(
 	var ranked []scored
 
 	for _, account := range local {
+		if account.IsIgnored() {
+			continue
+		}
 		score := 0
 		var identifies LinkMatch
 		if remote.MaskedNumber != "" && account.MaskedNumber != "" &&

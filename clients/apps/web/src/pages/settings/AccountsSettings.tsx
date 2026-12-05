@@ -353,6 +353,9 @@ function ConnectionCard({
             busyLabel="Syncing…"
             onClick={runSync}
           />
+          <Button size="sm" onClick={() => setMatching(true)}>
+            <Link2 size={14} aria-hidden="true" /> Match accounts
+          </Button>
           <ConnectionMenu
             connection={connection}
             onRename={(name) => rename.mutateAsync({ id: connection.id, name })}
@@ -360,7 +363,6 @@ function ConnectionCard({
             onReconnect={(setupToken) =>
               reconnect.mutateAsync({ id: connection.id, setupToken })
             }
-            onMatch={() => setMatching(true)}
           />
         </>
       }
@@ -446,8 +448,7 @@ function ConnectionCard({
           title="This connection reaches no accounts yet"
           actions={<BridgeLink>Bridge</BridgeLink>}
         >
-          Sync it, or check what you shared at the Bridge. Wrong names? Match them by hand from
-          the menu.
+          Sync it, check what you shared at the Bridge, or use Match accounts.
         </Callout>
       ) : null}
       {accounts.length > 0 ? (
@@ -504,16 +505,12 @@ function ConnectionMenu({
   onRename,
   onRemove,
   onReconnect,
-  onMatch,
 }: {
   connection: Connection
   onRename: (name: string) => Promise<unknown>
   /** Ask to remove the connection. */
   onRemove: () => void
   onReconnect: (setupToken: string) => Promise<unknown>
-  /** Re-open the match screen. Matching is not a one-time act: a feed that
-   *  built its own duplicate of an account you already had is re-pointed here. */
-  onMatch: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
@@ -523,7 +520,6 @@ function ConnectionMenu({
       <OverflowMenu
         label={`Actions for ${connection.name}`}
         actions={[
-          { label: 'Match accounts…', icon: <Link2 size={14} />, onSelect: onMatch },
           {
             label: 'Rename connection…',
             icon: <Pencil size={14} />,

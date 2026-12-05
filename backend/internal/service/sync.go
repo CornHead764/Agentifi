@@ -334,6 +334,10 @@ func (s *Sync) applyChoice(
 		}
 	}
 	_, err = s.linkAccount(ctx, spaceID, target.ID, remote.ExternalID)
+	if err != nil || !target.IsIgnored() {
+		return err
+	}
+	_, err = s.store.SetAccountsIgnored(ctx, spaceID, []uuid.UUID{target.ID}, false)
 	return err
 }
 
