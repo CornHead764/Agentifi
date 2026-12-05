@@ -82,10 +82,17 @@ func newFrontierDownloader(page browser.Page) frontierDownloader {
 }
 
 func (d frontierDownloader) current(ctx context.Context) ([]byte, error) {
-	if err := d.page.WaitForFunction(frontierDownloadReady, 25*time.Second); err != nil {
-		return nil, errors.Join(errors.New("Frontier did not show a current Download Bill button"), err)
+	if err := d.waitCurrent(); err != nil {
+		return nil, err
 	}
 	return d.from(ctx, frontierDownload)
+}
+
+func (d frontierDownloader) waitCurrent() error {
+	if err := d.page.WaitForFunction(frontierDownloadReady, 25*time.Second); err != nil {
+		return errors.Join(errors.New("Frontier did not show a current Download Bill button"), err)
+	}
+	return nil
 }
 
 func (d frontierDownloader) from(ctx context.Context, selector string) ([]byte, error) {
@@ -280,14 +287,22 @@ func FrontierCurrentBill(billing, statement string, today domain.Date) (Bill, st
 }
 
 func (m *Frontier) openBilling(page browser.Page) error {
-	if frontierInside(page.URL()) {
+	isBillingHome := func() bool {
+		address := page.URL()
+		if !frontierInside(address) {
+			return false
+		}
+		u, _ := url.Parse(address)
+		return strings.TrimSuffix(u.Path, "/") == frontierBillingPath
+	}
+	if isBillingHome() {
 		return nil
 	}
 	if err := page.Goto(m.LandingURL()); err != nil {
 		return err
 	}
 	page.Settle()
-	if !frontierInside(page.URL()) {
+	if !isBillingHome() {
 		return ErrNeedsSignIn
 	}
 	return nil
@@ -322,7 +337,19 @@ func (m *Frontier) FetchBills(call Call) (Pull, error) {
 		return Pull{}, err
 	}
 	downloads := newFrontierDownloader(call.Page)
-	pdf, err := downloads.current(call.Ctx)
+	if err := downloads.waitCurrent(); err != nil {
+		if err := call.Page.Goto(m.LandingURL()); err != nil {
+			return Pull{}, err
+		}
+		call.Page.Settle()
+		if !frontierInside(call.Page.URL()) {
+			return m.SignInAgain(nil), nil
+		}
+		if err := downloads.waitCurrent(); err != nil {
+			return Pull{}, err
+		}
+	}
+	pdf, err := downloads.from(call.Ctx, frontierDownload)
 	if err != nil {
 		return Pull{}, err
 	}

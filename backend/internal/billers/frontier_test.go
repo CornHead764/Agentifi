@@ -228,3 +228,10 @@ func TestFrontierReadsHistoryWhenDownloadIDsRestart(t *testing.T) {
 	_, err = module.FetchDocument(call, pull.Bills[1])
 	require.ErrorContains(t, err, "different statement")
 }
+
+func TestFrontierStartsTheNextPullOnTheBillingHome(t *testing.T) {
+	module := NewFrontier()
+	page := &browser.StubPage{Location: module.LandingURL() + frontierHistoryPath}
+	require.NoError(t, module.openBilling(page))
+	require.Equal(t, []string{module.LandingURL()}, page.Visited)
+}
