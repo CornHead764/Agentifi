@@ -183,6 +183,14 @@ func TestAFeedIsAnsweredOnlyOnTheLocalNetwork(t *testing.T) {
 	} {
 		require.Equal(t, http.StatusForbidden, car.send(reading, change).Code, name)
 	}
+	for _, name := range proxyHeaders {
+		unlisted := func(r *http.Request) {
+			from("10.1.9.9:5000")(r)
+			r.Header.Set(name, "203.0.113.9")
+		}
+		require.Equal(t, http.StatusForbidden, car.send(reading, unlisted).Code,
+			"a proxy that is not trusted, known by its %s", name)
+	}
 
 	// Refused before the token is read, so nobody outside can test one.
 	car.token = "wrong"

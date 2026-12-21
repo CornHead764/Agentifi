@@ -220,6 +220,11 @@ func addressIn(address string, prefixes []string) bool {
 	return false
 }
 
+// proxyHeaders are what a reverse proxy adds to a request it passes on.
+var proxyHeaders = []string{
+	"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "True-Client-Ip", "Via",
+}
+
 // fromLocalNetwork reports whether the request came from one of the odometer
 // feed's networks without crossing a proxy that also serves the internet.
 //
@@ -231,12 +236,16 @@ func fromLocalNetwork(r *http.Request, cfg *config.Config) bool {
 	if r.Header.Get("Forwarded") != "" || r.Header.Get("Cf-Connecting-Ip") != "" {
 		return false
 	}
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	client := strings.TrimSpace(hops[0])
 	if !addressIn(r.RemoteAddr, cfg.TrustedProxies) {
-		return client == "" && len(hops) == 1 && addressIn(r.RemoteAddr, cfg.OdometerFeedNetworks)
+		for _, name := range proxyHeaders {
+			if len(r.Header.Values(name)) > 0 {
+				return false
+			}
+		}
+		return addressIn(r.RemoteAddr, cfg.OdometerFeedNetworks)
 	}
-	return len(hops) == 1 && addressIn(client, cfg.OdometerFeedNetworks)
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	return len(hops) == 1 && addressIn(strings.TrimSpace(hops[0]), cfg.OdometerFeedNetworks)
 }
 
 type sessionKey struct{}

@@ -743,7 +743,9 @@ year instead.
 
 The endpoint is for the local network only. It refuses a client outside
 `ODOMETER_FEED_CIDRS`, and any request that crossed a proxy other than one in
-`TRUSTED_PROXY_CIDRS`. When the same proxy serves the internet and your
+`TRUSTED_PROXY_CIDRS`. A proxy in front of the app must be listed there and
+must send `X-Forwarded-For`; one that adds no header at all cannot be told
+from a device. When the same proxy serves the internet and your
 network, or a proxy in front passes on no `X-Forwarded-For`, a private address
 may be the proxy's own: narrow `ODOMETER_FEED_CIDRS` to the device, and refuse
 `/api/odometer` at the public proxy as well.
