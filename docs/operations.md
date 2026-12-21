@@ -734,8 +734,13 @@ curl -X POST https://money.example.com/api/odometer \
 | 200 | recorded, or already on record; the body is the reading in whole miles and its date |
 | 401 | the token is missing, wrong or replaced |
 | 403 | the request did not come from the local network |
-| 409 | the odometer already reads higher; correct a wrong reading in the account's settings |
-| 422 | the value or unit is not one |
+| 409 | the reading is below the last exact one |
+| 422 | the value is missing, null, zero, negative or not a number, the unit is not `km` or `mi`, or the reading is more than 1,000 miles a day above the last exact one |
+
+A 409 or 422 changes nothing. Its body has the cause as one sentence in
+`reason`, for a notification, and the account's settings show the last refused
+reading. If the reading on record is the wrong one, correct it there: a feed
+cannot lower it.
 
 Send the reading again daily even when it has not changed: each one confirms
 it, and an odometer not heard from for 30 days is estimated from the miles a

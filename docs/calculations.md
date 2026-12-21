@@ -864,8 +864,16 @@ odometer = reading                                    age < 30, or no miles_per_
 - `miles_per_year = 0` is a car in storage: its estimate is its reading.
 
 A feed's reading is converted by `domain.OdometerMiles` (1 mile is
-1.609344 km) and rounded to the nearest whole mile. One below the stored
-reading is refused. The same reading on a later day moves `read_on` to that
+1.609344 km) and rounded to the nearest whole mile. It is refused when it is
+below the stored reading, or above `domain.HighestPlausibleReading`:
+
+```
+highest = reading + 1000 × (days since read_on + 1)      no limit without a read_on
+```
+
+`read_on` has no time of day, so its own day counts in full, and a same-day
+drive of up to 1,000 miles passes. A refused reading changes neither the
+stored reading nor the estimate. The same reading on a later day moves `read_on` to that
 day, because the car is known to stand at it still. A feed's reading does not
 clear `valued_at`: the car keeps its monthly pricing.
 

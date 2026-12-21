@@ -77,8 +77,19 @@ func TestAnOdometerReadingIsKeptInWholeMiles(t *testing.T) {
 	}
 }
 
+func TestTheHighestPlausibleReadingGrowsWithTheDays(t *testing.T) {
+	// 1,000 miles for the reading's own day and for each day since.
+	for age, want := range map[int]int{0: 31_000, 1: 32_000, 10: 41_000, -3: 31_000} {
+		highest, known := HighestPlausibleReading(30_000, valToday.AddDays(-age), valToday)
+		require.True(t, known)
+		require.Equal(t, want, highest, "%d days old", age)
+	}
+	_, known := HighestPlausibleReading(30_000, Date{}, valToday)
+	require.False(t, known)
+}
+
 func TestAReadingNoOdometerShowsIsRefused(t *testing.T) {
-	for _, value := range []string{"0", "-5", "10000000", "1e999999999", "1e-999999999"} {
+	for _, value := range []string{"0", "0.4", "-5", "10000000", "1e999999999", "1e-999999999"} {
 		_, ok := OdometerMiles(decimal.RequireFromString(value), UnitMiles)
 		require.False(t, ok, value)
 	}

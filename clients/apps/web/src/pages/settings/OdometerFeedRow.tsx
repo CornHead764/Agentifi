@@ -15,6 +15,7 @@ import {
   useOdometerFeed,
   useReplaceOdometerFeed,
   type OdometerFeed,
+  type RejectedReading,
 } from '@/lib/clients/connections'
 import type { AccountWithBalances } from '@/lib/transactions/types'
 import { formatTimestamp } from '@agentifi/core/format'
@@ -25,6 +26,11 @@ function feedStatus(feed: OdometerFeed | undefined): string {
   }
   if (feed.last_used_at === null) return 'Nothing received yet.'
   return `Last heard from ${formatTimestamp(feed.last_used_at)}.`
+}
+
+function rejectedText({ value, unit, reason, at }: RejectedReading): string {
+  const sent = value === '' ? 'a reading' : `${value} ${unit}`.trim()
+  return `Refused ${sent} on ${formatTimestamp(at)}: ${reason}.`
 }
 
 /** A vehicle's feed token: made, replaced and removed here. */
@@ -44,6 +50,9 @@ export function OdometerFeedRow({ account }: { account: AccountWithBalances }) {
       <div className="setting-row__text">
         <p className="setting-row__label">Odometer feed</p>
         <p className="hint">{feedStatus(feed.data)}</p>
+        {feed.data?.rejected ? (
+          <p className="hint">{rejectedText(feed.data.rejected)}</p>
+        ) : null}
       </div>
       <div className="setting-row__actions">
         {active ? (

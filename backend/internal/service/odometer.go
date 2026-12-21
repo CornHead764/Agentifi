@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -17,8 +18,30 @@ type Odometer struct{ base }
 
 func NewOdometer(st *store.Store) *Odometer { return &Odometer{base: newBase(st)} }
 
-// ErrOdometerWentBack is a reading below the one already recorded.
-var ErrOdometerWentBack = errors.New("the odometer already reads higher than that")
+// ImplausibleReading is a reading the car cannot have reached from its last
+// exact one.
+type ImplausibleReading struct {
+	Reason string
+	// WentBack is a reading below the last; otherwise it is too far above.
+	WentBack bool
+}
+
+func (e *ImplausibleReading) Error() string { return e.Reason }
+
+func checkPlausible(account store.Account, miles int, on domain.Date) error {
+	last := account.VehicleMileage
+	if miles < last {
+		return &ImplausibleReading{WentBack: true, Reason: fmt.Sprintf(
+			"%d miles is below the last exact reading of %d", miles, last)}
+	}
+	highest, known := domain.HighestPlausibleReading(last, account.MileageAsOf, on)
+	if known && miles > highest {
+		return &ImplausibleReading{Reason: fmt.Sprintf(
+			"%d miles is %d more than the last exact reading of %d on %s, and a car is not driven more than %d miles a day",
+			miles, miles-last, last, account.MileageAsOf, domain.MaxMilesPerDay)}
+	}
+	return nil
+}
 
 // ErrNotAVehicle is a feed whose account was deleted or is no longer a car.
 var ErrNotAVehicle = errors.New("that account is not a vehicle")
@@ -57,8 +80,8 @@ func (o *Odometer) Record(
 			return ErrNotAVehicle
 		}
 		if account.HasVehicleMileage {
-			if miles < account.VehicleMileage {
-				return ErrOdometerWentBack
+			if err := checkPlausible(account, miles, on); err != nil {
+				return err
 			}
 			if miles == account.VehicleMileage && account.MileageAsOf == on {
 				return nil

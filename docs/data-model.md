@@ -64,8 +64,9 @@ column on household tables:
   revoked nor expired; rows that are either are pruned.
 - `odometer_feeds`: the token one vehicle's odometer readings arrive with,
   keyed by `account_id` with its `household_id`, since the token is all a feed
-  presents. It holds the token's SHA-256, never the token, and
-  `last_used_at`.
+  presents. It holds the token's SHA-256, never the token, with
+  `last_used_at` and the last refused reading (`rejected_value`,
+  `rejected_unit`, as sent; `rejected_reason`; `rejected_at`).
 - `server_settings`, `backup_runs`: the deployment's, not a
   household's. The settings every space shares (keyed by
   `key`, value sealed: the single sign-on provider, and the backups'

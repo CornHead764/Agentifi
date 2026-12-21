@@ -97,13 +97,73 @@ func TestARepeatedReadingOnlyMovesItsDate(t *testing.T) {
 	require.Equal(t, later, car.stored().MileageAsOf)
 }
 
+// rejected is the refused reading the vehicle's page shows.
+func (c *feedCar) rejected() map[string]any {
+	c.l.t.Helper()
+	feed := c.l.alex.get("/accounts/" + c.id + "/odometer-feed").requireStatus(http.StatusOK).json()
+	out, _ := feed["rejected"].(map[string]any)
+	return out
+}
+
 func TestAReadingBelowTheLastExactOneIsRefused(t *testing.T) {
 	t.Parallel()
 	car := newFeedCar(t)
 	car.send(`{"value": 40000, "unit": "mi"}`).requireStatus(http.StatusOK)
+	require.Nil(t, car.rejected())
+	before := car.stored()
+
 	body := car.send(`{"value": 39999, "unit": "mi"}`).requireStatus(http.StatusConflict).json()
 	require.Equal(t, "odometer_went_back", body["code"])
-	require.Equal(t, 40000, car.stored().VehicleMileage)
+	require.Equal(t, "39999 miles is below the last exact reading of 40000", body["reason"])
+	require.Equal(t, before, car.stored())
+	require.Equal(t, body["reason"], car.rejected()["reason"])
+}
+
+func TestAReadingFurtherThanACarDrivesIsRefused(t *testing.T) {
+	t.Parallel()
+	car := newFeedCar(t)
+	day := domain.NewDate(2026, time.March, 10)
+	car.onDay(day)
+	car.send(`{"value": 30000, "unit": "mi"}`).requireStatus(http.StatusOK)
+	before := car.stored()
+
+	for _, value := range []string{"31001", "300000"} {
+		body := car.send(`{"value": ` + value + `, "unit": "mi"}`).
+			requireStatus(http.StatusUnprocessableEntity).json()
+		require.Contains(t, body["reason"], "more than 1000 miles a day")
+		require.Equal(t, value, car.rejected()["value"])
+		require.Equal(t, "mi", car.rejected()["unit"])
+	}
+	// Kilometres sent as miles: 30,000 miles is 48,280 km.
+	car.send(`{"value": 48280, "unit": "mi"}`).requireStatus(http.StatusUnprocessableEntity)
+	require.Equal(t, before, car.stored())
+
+	car.send(`{"value": 31000, "unit": "mi"}`).requireStatus(http.StatusOK)
+
+	// Ten days without a reading allow eleven days' driving, no more.
+	car.onDay(day.AddDays(10))
+	car.send(`{"value": 42001, "unit": "mi"}`).requireStatus(http.StatusUnprocessableEntity)
+	car.send(`{"value": 42000, "unit": "mi"}`).requireStatus(http.StatusOK)
+	require.Equal(t, 42000, car.stored().VehicleMileage)
+}
+
+func TestARefusedReadingLeavesTheEstimate(t *testing.T) {
+	t.Parallel()
+	car := newFeedCar(t)
+	car.onDay(domain.NewDate(2026, time.June, 9))
+	car.l.alex.patch("/accounts/"+car.id, map[string]any{
+		"vehicle_mileage": 30000, "vehicle_mileage_as_of": "2026-03-01", "vehicle_miles_per_year": 14600,
+	}).requireStatus(http.StatusOK)
+
+	for _, body := range []string{
+		`{"value": 0, "unit": "mi"}`, `{"value": 300000, "unit": "mi"}`, `{"value": 3000, "unit": "mi"}`,
+	} {
+		car.send(body)
+		listed := listedAccount(car.l, car.id)
+		require.Equal(t, float64(30000), listed["vehicle_mileage"], body)
+		require.Equal(t, "2026-03-01", listed["vehicle_mileage_as_of"], body)
+		require.Equal(t, float64(34000), listed["vehicle_mileage_estimate"], body)
+	}
 }
 
 func TestAReadingBelowAnEstimateIsTaken(t *testing.T) {
@@ -137,14 +197,47 @@ func TestAFeedLeavesThePriceOnItsMonthlySchedule(t *testing.T) {
 func TestAMalformedReadingIsRefused(t *testing.T) {
 	t.Parallel()
 	car := newFeedCar(t)
-	for _, body := range []string{
-		`{"value": 40000}`, `{"value": 40000, "unit": "miles"}`, `{"unit": "km"}`,
-		`{"value": "unavailable", "unit": "km"}`, `{"value": 0, "unit": "km"}`,
-		`{"value": -1, "unit": "km"}`, `{"value": 1e999999999, "unit": "mi"}`,
+	for body, reason := range map[string]string{
+		`{"unit": "km"}`:                         "no value was sent",
+		`{"value": null, "unit": "km"}`:          "the value was null",
+		`{"value": "", "unit": "km"}`:            "the value is not a number",
+		`{"value": "unavailable", "unit": "km"}`: "the value is not a number",
+		`{"value": "null", "unit": "km"}`:        "the value was null",
+		`{"value": "NaN", "unit": "km"}`:         "the value is not a number",
+		`{"value": "Infinity", "unit": "km"}`:    "the value is not a number",
+		`{"value": "-inf", "unit": "km"}`:        "the value is not a number",
+		`{"value": true, "unit": "km"}`:          "the value is not a number",
+		`{"value": [40000], "unit": "km"}`:       "the value is not a number",
+		`{"value": NaN, "unit": "km"}`:           "not valid JSON",
+		`{"value": 0, "unit": "km"}`:             "must be above zero",
+		`{"value": "0.0", "unit": "mi"}`:         "must be above zero",
+		`{"value": -1, "unit": "km"}`:            "must be above zero",
+		`{"value": 0.2, "unit": "mi"}`:           "no odometer shows that reading",
+		`{"value": 1e999999999, "unit": "mi"}`:   "no odometer shows that reading",
+		`{"value": 40000}`:                       "the unit must be",
+		`{"value": 40000, "unit": "miles"}`:      "the unit must be",
 	} {
-		car.send(body).requireStatus(http.StatusUnprocessableEntity)
+		answer := car.send(body).requireStatus(http.StatusUnprocessableEntity).json()
+		require.Contains(t, answer["reason"], reason, body)
+		require.Equal(t, answer["reason"], car.rejected()["reason"], body)
 	}
 	require.False(t, car.stored().HasVehicleMileage)
+
+	car.send(`{"value": "` + strings.Repeat("9", 500) + `", "unit": "mi"}`).
+		requireStatus(http.StatusUnprocessableEntity)
+	require.Equal(t, strings.Repeat("9", 40)+"…", car.rejected()["value"])
+}
+
+func TestARequestWithNoGoodTokenIsNotARejectedReading(t *testing.T) {
+	t.Parallel()
+	car := newFeedCar(t)
+	good := car.token
+	car.token = "wrong"
+	car.send(`{"value": 0, "unit": "km"}`).requireStatus(http.StatusUnauthorized)
+	car.token = good
+	car.send(`{"value": 0, "unit": "km"}`, func(r *http.Request) { r.Header.Set("Forwarded", "for=203.0.113.9") }).
+		requireStatus(http.StatusForbidden)
+	require.Nil(t, car.rejected())
 }
 
 func TestAFeedIsAnsweredOnlyOnTheLocalNetwork(t *testing.T) {

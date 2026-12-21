@@ -23,6 +23,20 @@ func ProjectedMileage(
 	return reading + milesPerYear*days/365, true
 }
 
+// MaxMilesPerDay is further than a car is driven in a day.
+const MaxMilesPerDay = 1000
+
+// HighestPlausibleReading is the most an odometer could show on a day, given
+// its last reading. The reading's date has no time of day, so its own day
+// counts in full, which is also what lets a same-day drive through. False when
+// the reading has no date to measure from.
+func HighestPlausibleReading(reading int, readOn, on Date) (int, bool) {
+	if readOn.IsZero() {
+		return 0, false
+	}
+	return reading + MaxMilesPerDay*(max(DaysBetween(readOn, on), 0)+1), true
+}
+
 // The units an odometer feed may report in.
 const (
 	UnitMiles      = "mi"
@@ -35,8 +49,8 @@ var kilometresPerMile = decimal.RequireFromString("1.609344")
 const maxOdometerMiles = 9_999_999
 
 // OdometerMiles is a reported reading in whole miles, to the nearest. False
-// for an unknown unit, or a reading that is not above zero or that no car
-// could show.
+// for an unknown unit, or a reading that is not at least a mile or that no
+// car could show.
 func OdometerMiles(value Rate, unit string) (int, bool) {
 	// Bounded before any arithmetic: 1e999999999 is a short string and an
 	// enormous number.
@@ -50,8 +64,9 @@ func OdometerMiles(value Rate, unit string) (int, bool) {
 	default:
 		return 0, false
 	}
+	value = value.Round(0)
 	if !value.IsPositive() || value.GreaterThan(decimal.NewFromInt(maxOdometerMiles)) {
 		return 0, false
 	}
-	return int(value.Round(0).IntPart()), true
+	return int(value.IntPart()), true
 }

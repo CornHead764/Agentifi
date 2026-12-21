@@ -137,6 +137,11 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		w = factsWriter{ResponseWriter: w, facts: map[string]any{"has_failure_screenshot": true}}
 	}
 
+	var refused *refusedReading
+	if errors.As(err, &refused) {
+		w = factsWriter{ResponseWriter: w, facts: map[string]any{"reason": refused.reason}}
+	}
+
 	switch {
 	// The caller went away, which the register does on every click. Keyed on
 	// the request's context rather than the error, because cancellation
@@ -184,11 +189,6 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, service.ErrInvalidFilter):
 		writeDetail(w, http.StatusConflict, err.Error())
 
-	case errors.Is(err, service.ErrOdometerWentBack):
-		writeJSONHeaders(w, http.StatusConflict, nil, map[string]any{
-			"detail": "The odometer already reads higher than that",
-			"code":   "odometer_went_back",
-		})
 	case errors.Is(err, service.ErrNotAVehicle):
 		writeDetail(w, http.StatusConflict, "That account is not a vehicle")
 

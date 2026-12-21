@@ -7,7 +7,7 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await import('@/test/dialogStub')).dialogStub,
 }))
 
-import { odometerFeedKey, VALUATION_SOURCES_KEY } from '@/lib/clients/connections'
+import { odometerFeedKey, VALUATION_SOURCES_KEY, type RejectedReading } from '@/lib/clients/connections'
 import { formatDate } from '@agentifi/core/format'
 import type { AccountWithBalances } from '@/lib/transactions/types'
 import { account } from '@/test/builders'
@@ -46,7 +46,11 @@ describe('AccountDetailsDialog valuation', () => {
 
 describe('AccountDetailsDialog odometer', () => {
   const CAR = account({ id: 'car-1', name: 'Red Hatchback', kind: 'asset', type: 'vehicle' })
-  const car = (patch: Partial<AccountWithBalances>, last_used_at: string | null | undefined) =>
+  const car = (
+    patch: Partial<AccountWithBalances>,
+    last_used_at: string | null | undefined,
+    rejected: RejectedReading | null = null,
+  ) =>
     renderScreen(
       <AccountDetailsDialog account={{ ...CAR, ...patch }} open onOpenChange={() => {}} />,
       {
@@ -58,6 +62,7 @@ describe('AccountDetailsDialog odometer', () => {
               active: last_used_at !== undefined,
               created_at: null,
               last_used_at: last_used_at ?? null,
+              rejected,
             },
           ],
         ],
@@ -79,6 +84,15 @@ describe('AccountDetailsDialog odometer', () => {
     expect(unheard).toContain('Nothing received yet.')
     expect(unheard).toContain('Replace token')
     expect(car({}, '2026-03-10T12:00:00Z')).toContain('Last heard from')
+  })
+
+  it('says what was last refused and why', () => {
+    const refused = { value: '300000', unit: 'mi', reason: 'too far for a day', at: '2026-03-10T12:00:00Z' }
+    const html = car({}, '2026-03-10T12:00:00Z', refused)
+    expect(html).toContain('Refused 300000 mi on')
+    expect(html).toContain(': too far for a day.')
+    expect(car({}, null, { ...refused, value: '', unit: '' })).toContain('Refused a reading on')
+    expect(car({}, '2026-03-10T12:00:00Z')).not.toContain('Refused')
   })
 
   it('offers no feed for a house', () => {
