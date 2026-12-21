@@ -65,20 +65,20 @@ func TestABillSignInWallMetAtTheDeadlineIsRecordedAndPaused(t *testing.T) {
 		"the scheduler must not try a refused password again")
 }
 
-// lateMerchantAgent fetches only once the pull's context is done, and then
-// either answers or, when hang is set, gives up with the context's error.
+// lateMerchantAgent ends the pull's context once the engine has been reached.
 type lateMerchantAgent struct {
 	*fakeMerchantAgent
-	hang bool
+	cancel context.CancelFunc
+	hang   bool
 }
 
 func (a *lateMerchantAgent) Fetch(
 	ctx context.Context, merchant domain.MerchantID, storageState json.RawMessage,
 	sinceDays int, skipDetails, invoiced, refundChecks []string, credential *provider.MerchantCredential,
 ) (provider.MerchantFetchResult, error) {
-	<-ctx.Done()
+	a.cancel()
 	if a.hang {
-		return provider.MerchantFetchResult{}, ctx.Err()
+		return provider.MerchantFetchResult{}, context.DeadlineExceeded
 	}
 	return a.fakeMerchantAgent.Fetch(context.WithoutCancel(ctx), merchant, storageState,
 		sinceDays, skipDetails, invoiced, refundChecks, credential)
@@ -98,10 +98,9 @@ func TestAMerchantPullThatRunsOutOfTimeIsStillRecorded(t *testing.T) {
 			state, err := merchants.StartSignIn(t.Context(), space, account.ID, "alex@example.com", "kept", "", "")
 			require.NoError(t, err)
 			require.NoError(t, merchants.CompleteSignIn(t.Context(), space, account.ID, state.SessionID, ""))
-			merchants.Agent = &lateMerchantAgent{fakeMerchantAgent: agent, hang: tc.hang}
-
-			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
+			merchants.Agent = &lateMerchantAgent{fakeMerchantAgent: agent, cancel: cancel, hang: tc.hang}
 			_, err = merchants.pull(ctx, space, account.ID, 30, true)
 			require.Error(t, err)
 
