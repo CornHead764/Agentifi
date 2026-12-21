@@ -83,11 +83,11 @@ type Config struct {
 	LoginMaxAttempts   int
 	LoginAttemptWindow time.Duration
 
-	// TrustedProxies is the CIDRs of reverse proxies whose X-Forwarded-For may
-	// be believed. Empty means trust none: the login rate limiter then meters
-	// on the real TCP peer, so a spoofed forwarded header cannot mint a fresh
-	// bucket per request and walk past the limit. Set it to the proxy in front
-	// of the app (e.g. "192.0.2.0/24") when there is one.
+	// TrustedProxies is the CIDRs of reverse proxies whose X-Forwarded-For and
+	// X-Forwarded-Proto may be believed. Empty means trust none: the login rate
+	// limiter then meters on the real TCP peer, so a spoofed forwarded header
+	// cannot mint a fresh bucket per request and walk past the limit. Set it to
+	// the proxy in front of the app (e.g. "192.0.2.0/24") when there is one.
 	TrustedProxies []string
 
 	// OIDC. `users` keys an identity on (issuer, subject), so repointing the

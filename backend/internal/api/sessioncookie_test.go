@@ -49,23 +49,37 @@ func TestTheSessionCookieIsOutOfReachOfScriptsAndOtherSites(t *testing.T) {
 func TestTheSessionCookieIsSecureUnlessTheAppIsServedOverPlainHTTP(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		frontend, forwardedProto string
-		tls, secure              bool
+		frontend, forwardedProto, remoteAddr string
+		trustedProxies                       []string
+		tls, secure                          bool
 	}{
-		"an https address":            {frontend: "https://money.example", secure: true},
-		"loopback over http":          {frontend: "http://localhost:5173", secure: true},
-		"a loopback address":          {frontend: "http://127.0.0.1:8000", secure: true},
-		"a LAN address over http":     {frontend: "http://192.0.2.10:9100", secure: false},
-		"a proxy that terminated TLS": {frontend: "http://192.0.2.10:9100", forwardedProto: "https, http", secure: true},
-		"a proxy over http":           {frontend: "http://192.0.2.10:9100", forwardedProto: "http", secure: false},
-		"TLS served directly":         {frontend: "http://192.0.2.10:9100", tls: true, secure: true},
-		"an unreadable address":       {frontend: "://", secure: true},
+		"an https address":        {frontend: "https://money.example", secure: true},
+		"loopback over http":      {frontend: "http://localhost:5173", secure: true},
+		"a loopback address":      {frontend: "http://127.0.0.1:8000", secure: true},
+		"a LAN address over http": {frontend: "http://192.0.2.10:9100", secure: false},
+		"a trusted proxy that terminated TLS": {
+			frontend: "http://192.0.2.10:9100", forwardedProto: "https, http", remoteAddr: "192.0.2.2:443",
+			trustedProxies: []string{"192.0.2.2/32"}, secure: true,
+		},
+		"an untrusted proxy claiming TLS": {
+			frontend: "http://192.0.2.10:9100", forwardedProto: "https", remoteAddr: "192.0.2.2:443", secure: false,
+		},
+		"a trusted proxy over http": {
+			frontend: "http://192.0.2.10:9100", forwardedProto: "http", remoteAddr: "192.0.2.2:443",
+			trustedProxies: []string{"192.0.2.2/32"}, secure: false,
+		},
+		"TLS served directly":   {frontend: "http://192.0.2.10:9100", tls: true, secure: true},
+		"an unreadable address": {frontend: "://", secure: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			cfg := testConfig()
 			cfg.FrontendURL = tc.frontend
+			cfg.TrustedProxies = tc.trustedProxies
 			r := httptest.NewRequest(http.MethodPost, "/api/auth/token", nil)
+			if tc.remoteAddr != "" {
+				r.RemoteAddr = tc.remoteAddr
+			}
 			if tc.forwardedProto != "" {
 				r.Header.Set("X-Forwarded-Proto", tc.forwardedProto)
 			}
