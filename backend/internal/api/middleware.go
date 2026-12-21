@@ -175,13 +175,17 @@ func clearSessionCookie(env *Env, w http.ResponseWriter, r *http.Request) {
 
 // secureCookie is false only for an app served over plain HTTP from a host
 // other than loopback, where a browser drops a Secure cookie and sign-in would
-// succeed without ever keeping a session.
+// succeed without ever keeping a session. A forwarded scheme is believed only
+// from a configured trusted proxy.
 func secureCookie(env *Env, r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
-	if scheme, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ","); strings.TrimSpace(scheme) == "https" {
-		return true
+	if trustedProxy(r.RemoteAddr, env.Cfg.TrustedProxies) {
+		scheme, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+		if strings.TrimSpace(scheme) == "https" {
+			return true
+		}
 	}
 	frontend, err := url.Parse(env.Cfg.FrontendURL)
 	if err != nil || frontend.Scheme != "http" {
@@ -194,6 +198,24 @@ func secureCookie(env *Env, r *http.Request) bool {
 		ip := net.ParseIP(host)
 		return ip != nil && ip.IsLoopback()
 	}
+}
+
+func trustedProxy(remoteAddr string, prefixes []string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	addr := net.ParseIP(host)
+	if addr == nil {
+		return false
+	}
+	for _, prefix := range prefixes {
+		_, network, err := net.ParseCIDR(prefix)
+		if err == nil && network.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 type sessionKey struct{}
