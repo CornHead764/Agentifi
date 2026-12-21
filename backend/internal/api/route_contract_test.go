@@ -40,6 +40,10 @@ func TestEveryRouteResolvesASpaceOrIsIdentity(t *testing.T) {
 			require.True(t, identityPrefixes[route.Prefix],
 				"%s %s resolves no space and is not an identity route",
 				route.Method, route.Path())
+		case kindFeed:
+			require.True(t, feedPrefixes[route.Prefix],
+				"%s %s takes a feed token and is not a feed route",
+				route.Method, route.Path())
 		case kindSuperuser:
 			require.True(t, adminPrefixes[route.Prefix],
 				"%s %s resolves no space and is not an administration route",
@@ -119,7 +123,7 @@ var personalWrites = map[string]bool{
 func TestEveryWriteRouteRequiresAWritableSpace(t *testing.T) {
 	t.Parallel()
 	for _, route := range RegisteredRoutes() {
-		if identityPrefixes[route.Prefix] || adminPrefixes[route.Prefix] {
+		if identityPrefixes[route.Prefix] || adminPrefixes[route.Prefix] || feedPrefixes[route.Prefix] {
 			continue
 		}
 		if !writeMethods[route.Method] {
@@ -176,6 +180,21 @@ func TestOnlyTheIdentityPrefixesMayRegisterAsIdentity(t *testing.T) {
 	t.Parallel()
 	require.Panics(t, func() {
 		RegisterIdentity(Resource{Prefix: "/budgets", Routes: func(*Routes) {}})
+	})
+}
+
+func TestOnlyAFeedResourceMayTakeAFeedToken(t *testing.T) {
+	t.Parallel()
+	feed := func(*Env, http.ResponseWriter, *http.Request, store.OdometerFeed) error { return nil }
+	require.Panics(t, func() {
+		(&Routes{prefix: "/budgets"}).Feed(http.MethodPost, "/", feed)
+	})
+	require.Panics(t, func() {
+		RegisterFeed(Resource{Prefix: "/budgets", Routes: func(*Routes) {}})
+	})
+	require.Panics(t, func() {
+		(&Routes{prefix: "/odometer", mode: modeFeed}).Read(http.MethodGet, "/",
+			func(*Env, http.ResponseWriter, *http.Request, auth.SpaceContext) error { return nil })
 	})
 }
 

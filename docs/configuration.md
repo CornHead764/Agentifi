@@ -172,6 +172,7 @@ is backed up, the encryption, and how to restore are in
 | `LOGIN_MAX_ATTEMPTS` | `20` | password attempts per address per window |
 | `LOGIN_ATTEMPT_WINDOW_SECONDS` | `300` | |
 | `TRUSTED_PROXY_CIDRS` | unset | reverse proxies whose `X-Forwarded-For` is believed, comma-separated |
+| `ODOMETER_FEED_CIDRS` | loopback and the private ranges | addresses an [odometer feed](operations.md#odometer-feed) may send from, comma-separated; empty refuses every one. Environment only |
 | `WEBAUTHN_RP_NAME` | `Agentifi` | |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | unset | pin passkeys to one domain; unset follows the browser's origin |
 

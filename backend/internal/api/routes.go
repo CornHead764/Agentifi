@@ -25,7 +25,7 @@ type RouteResponse struct {
 	Method string `json:"method"`
 	Path   string `json:"path"`
 	// Scope is "space" for one household's data, "user" for the caller alone,
-	// and "public" for routes with no caller.
+	// "feed" for a device's token, and "public" for routes with no caller.
 	Scope string `json:"scope"`
 	// Writes is true for anything that is not a GET, so a reader can tell at a
 	// glance which half of the list is safe to explore.
@@ -62,6 +62,8 @@ func scopeOf(route Route) string {
 		return "public"
 	case kindUser:
 		return "user"
+	case kindFeed:
+		return "feed"
 	default:
 		return "space"
 	}

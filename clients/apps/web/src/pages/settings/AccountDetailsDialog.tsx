@@ -36,7 +36,7 @@ import {
   type HideMode,
 } from '@/lib/accountDraft'
 import { currencyOptions } from '@/lib/currencies'
-import { formatDate, plural } from '@agentifi/core/format'
+import { formatCount, formatDate, plural } from '@agentifi/core/format'
 import { formatPercent, parseRate } from '@agentifi/core/format'
 import { Money as MoneyGlyph } from '@/components/Money'
 import { Facts } from '@/components/Facts'
@@ -52,6 +52,7 @@ import { useAccounts } from '@/lib/transactions/queries'
 import { REGISTER_TABS } from '@/lib/transactions/registerTab'
 import type { AccountWithBalances } from '@/lib/transactions/types'
 
+import { OdometerFeedRow } from './OdometerFeedRow'
 import { useRepriceAccount } from './useRepriceAccount'
 import { ValueHistoryDialog } from './ValueHistoryDialog'
 import { amountToWire, formatMoney } from '@agentifi/core/money'
@@ -384,7 +385,14 @@ function AccountDetailsForm({
                 <Field label="VIN">
                   <Input value={vin} onChange={(event) => edit('vin')(event.target.value)} />
                 </Field>
-                <Field label="Odometer" hint="The last reading you took.">
+                <Field
+                  label="Odometer"
+                  hint={
+                    account.vehicle_mileage_estimate === null
+                      ? 'The last exact reading.'
+                      : `The last exact reading. Estimated today: ${formatCount(account.vehicle_mileage_estimate)}.`
+                  }
+                >
                   <Input
                     type="number"
                     value={mileage}
@@ -398,13 +406,14 @@ function AccountDetailsForm({
                     onChange={(event) => edit('mileageOn')(event.target.value)}
                   />
                 </Field>
-                <Field label="Miles a year" hint="Projects the odometer between readings.">
+                <Field label="Miles a year" hint="Estimates the odometer once a reading is 30 days old.">
                   <Input
                     type="number"
                     value={perYear}
                     onChange={(event) => edit('perYear')(event.target.value)}
                   />
                 </Field>
+                {account.type === 'vehicle' ? <OdometerFeedRow account={account} /> : null}
               </>
             ) : null}
 

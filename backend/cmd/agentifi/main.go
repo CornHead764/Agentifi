@@ -88,6 +88,8 @@ func run() error {
 		return userCommand(ctx, cfg, os.Args[2:])
 	case "eval":
 		return evalCommand(ctx, cfg, os.Args[2:], os.Stdout, os.Stderr)
+	case "vehicle":
+		return vehicleCommand(ctx, cfg, os.Args[2:])
 	case "settle":
 		return settleCommand(ctx, cfg, os.Args[2:])
 	case "help", "-h", "--help":
@@ -127,6 +129,9 @@ func usage() {
                      let an account administer the server, or take that
                      away; the last active superuser keeps it
   agentifi user list  every account, whether it is active and a superuser
+  agentifi vehicle list|rate|feed-token
+                     every vehicle and its odometer; set one's miles a year;
+                     or print a new token for its odometer feed
 
 Configuration is read from the environment and from ./.env.
 DATA_DIR defaults to ./data; DATABASE_URL also enables the one-time Postgres import.

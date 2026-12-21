@@ -47,7 +47,7 @@ func TestSQLiteBaselines(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := openTestDB(t)
 			var err error
-			count := 11
+			count := 12
 			if name == "server" {
 				_, err = d.MigrateServer(t.Context(), "")
 			} else {

@@ -99,6 +99,7 @@ function account(seed: AccountSeed) {
     vehicle_vin: null,
     vehicle_mileage: seed.type === 'vehicle' ? 42000 : null,
     vehicle_mileage_as_of: seed.type === 'vehicle' ? '2026-06-01' : null,
+    vehicle_mileage_estimate: null,
     vehicle_miles_per_year: seed.type === 'vehicle' ? 12000 : null,
     valuation_source: null,
     valued_at: null,

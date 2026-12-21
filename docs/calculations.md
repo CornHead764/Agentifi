@@ -840,7 +840,34 @@ No row is written when `E` equals the balance. The row is not cash flow
 - `valued_at` is stamped whether or not a row was written, so an estimate
   that agrees does not leave the asset due. Editing what the estimate is
   looked up by — the property address, the VIN, the mileage, its date or
-  the miles per year — clears `valued_at`, so the asset is due at once.
+  the miles per year — by hand clears `valued_at`, so the asset is due at once.
+
+### A car's odometer
+
+`domain.ProjectedMileage(reading, read_on, miles_per_year, on)` — the miles a
+car is priced at, and `vehicle_mileage_estimate` on the account:
+
+```
+age      = on − read_on, in days
+odometer = reading                                    age < 30, or no miles_per_year, or no read_on
+         = reading + ⌊miles_per_year × age / 365⌋     otherwise, and it is an estimate
+```
+
+- **Only exact readings are stored**, whether typed in or sent by the
+  [odometer feed](operations.md#odometer-feed). The estimate is computed when
+  it is needed and always from the reading, so estimates never build on each
+  other.
+- **A new reading replaces the estimate**, higher or lower, and is the next
+  estimate's starting point.
+- **A reading stands for 30 days** (`domain.ExactReadingDays`). On day 30 the
+  estimate covers the whole time since the reading, not the time since day 30.
+- `miles_per_year = 0` is a car in storage: its estimate is its reading.
+
+A feed's reading is converted by `domain.OdometerMiles` (1 mile is
+1.609344 km) and rounded to the nearest whole mile. One below the stored
+reading is refused. The same reading on a later day moves `read_on` to that
+day, because the car is known to stand at it still. A feed's reading does not
+clear `valued_at`: the car keeps its monthly pricing.
 
 ### Credit card fields
 
