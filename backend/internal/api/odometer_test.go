@@ -97,6 +97,19 @@ func TestARepeatedReadingOnlyMovesItsDate(t *testing.T) {
 	require.Equal(t, later, car.stored().MileageAsOf)
 }
 
+// requireDetail checks the cause is also in the usual detail, which a device's
+// notification may read: a string for a conflict, else a list with msg.
+func requireDetail(t *testing.T, body map[string]any) {
+	t.Helper()
+	if text, ok := body["detail"].(string); ok {
+		require.Equal(t, body["reason"], text)
+		return
+	}
+	details := body["detail"].([]any)
+	require.Len(t, details, 1)
+	require.Equal(t, body["reason"], details[0].(map[string]any)["msg"])
+}
+
 // rejected is the refused reading the vehicle's page shows.
 func (c *feedCar) rejected() map[string]any {
 	c.l.t.Helper()
@@ -115,6 +128,7 @@ func TestAReadingBelowTheLastExactOneIsRefused(t *testing.T) {
 	body := car.send(`{"value": 39999, "unit": "mi"}`).requireStatus(http.StatusConflict).json()
 	require.Equal(t, "odometer_went_back", body["code"])
 	require.Equal(t, "39999 miles is below the last exact reading of 40000", body["reason"])
+	requireDetail(t, body)
 	require.Equal(t, before, car.stored())
 	require.Equal(t, body["reason"], car.rejected()["reason"])
 }
@@ -131,6 +145,7 @@ func TestAReadingFurtherThanACarDrivesIsRefused(t *testing.T) {
 		body := car.send(`{"value": ` + value + `, "unit": "mi"}`).
 			requireStatus(http.StatusUnprocessableEntity).json()
 		require.Contains(t, body["reason"], "more than 1000 miles a day")
+		requireDetail(t, body)
 		require.Equal(t, value, car.rejected()["value"])
 		require.Equal(t, "mi", car.rejected()["unit"])
 	}
@@ -219,6 +234,7 @@ func TestAMalformedReadingIsRefused(t *testing.T) {
 	} {
 		answer := car.send(body).requireStatus(http.StatusUnprocessableEntity).json()
 		require.Contains(t, answer["reason"], reason, body)
+		requireDetail(t, answer)
 		require.Equal(t, answer["reason"], car.rejected()["reason"], body)
 	}
 	require.False(t, car.stored().HasVehicleMileage)
