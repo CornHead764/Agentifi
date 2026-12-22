@@ -144,6 +144,9 @@ func Run(ctx context.Context, st *store.Store, opts Options) error {
 			h.st = st
 			err = seedCatalog(ctx, &h)
 		}
+		if err == nil {
+			err = seedOdometerFeed(ctx, &h)
+		}
 		if err != nil {
 			cleanupErr := st.DeleteSpace(context.WithoutCancel(ctx), h.space.ID)
 			return fmt.Errorf("seed %s: %w", name, errors.Join(err, cleanupErr))
