@@ -42,6 +42,10 @@ func (s *source) verify(ctx context.Context, t *target, written map[string][]row
 			// written empty.
 			continue
 		}
+		if table == "odometer_feeds" {
+			// SQLite-only: written empty, since a feed is set up after the import.
+			continue
+		}
 		if table == "balance_observations" || table == "series_paid_marks" {
 			// SQLite-only: balance observations start with the first sync after
 			// the import, and paid marks postdate the PostgreSQL schema, so both
