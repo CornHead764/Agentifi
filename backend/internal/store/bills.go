@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"github.com/google/uuid"
 	"sort"
 	"strings"
@@ -267,20 +268,41 @@ func (s *Store) CreateBillConnection(ctx context.Context, spaceID SpaceID, one *
 	return wrap("store: create bill connection", err)
 }
 
-// UpdateBillConnection writes the fields a person owns. Session, profile and
-// pull stamps have their own queries, so a settings save round-tripping a stale
-// row cannot clear a session.
+// UpdateBillConnection writes the fields a person owns, and leaves one as the
+// row now reads. The password and session are forgotten in the same write when
+// the site changes, since they were given to the old one; otherwise session,
+// profile and pull stamps have their own queries, so a settings save
+// round-tripping a stale row cannot clear a session.
 func (s *Store) UpdateBillConnection(ctx context.Context, spaceID SpaceID, one *BillConnection) error {
-	db, err := s.householdDB(ctx, spaceID)
+	err := s.InHouseholdTx(ctx, spaceID, func(tx *Store) error {
+		db, err := tx.householdDB(ctx, spaceID)
+		if err != nil {
+			return err
+		}
+		if err := sqliteExecOne(ctx, db.Write(), "store: forget a moved bill connection's sign-in",
+			`UPDATE bill_connections SET
+				needs_sign_in = needs_sign_in OR session_state IS NOT NULL OR credential_sealed IS NOT NULL,
+				credential_sealed = NULL, credential_has_totp = false, session_state = NULL, signed_in_at = NULL,
+				sign_in_paused_at = NULL, sign_in_paused_for = ''
+			WHERE id = ? AND coalesce(site, '') <> ?`, one.ID, one.Site); err == nil {
+			if one.CredentialSource == BillCredentialStored {
+				one.CredentialSource = BillCredentialSession
+			}
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		return sqliteExecOne(ctx, db.Write(), "store: update bill connection", `UPDATE bill_connections
+			SET label = ?, username = ?, site = ?, credential_source = ?, autopay_rule = ?,
+			autopay_days = ?, autopay_day = ?, autopay_account_id = ?, pull_enabled = ?, pull_at = ?, updated_at = ?
+			WHERE id = ?`, one.Label, one.Username, NullText(one.Site), one.CredentialSource,
+			string(one.AutopayRule), nullSmallIntArg(one.AutopayDays), nullSmallIntArg(one.AutopayDayOfMonth),
+			NullUUID(one.AutopayAccountID), one.PullEnabled, NullText(one.PullAt), db.Now(), one.ID)
+	})
 	if err != nil {
 		return err
 	}
-	return sqliteExecOne(ctx, db.Write(), "store: update bill connection", `UPDATE bill_connections
-		SET label = ?, username = ?, site = ?, credential_source = ?, autopay_rule = ?,
-		autopay_days = ?, autopay_day = ?, autopay_account_id = ?, pull_enabled = ?, pull_at = ?, updated_at = ?
-		WHERE id = ?`, one.Label, one.Username, NullText(one.Site), one.CredentialSource,
-		string(one.AutopayRule), nullSmallIntArg(one.AutopayDays), nullSmallIntArg(one.AutopayDayOfMonth),
-		NullUUID(one.AutopayAccountID), one.PullEnabled, NullText(one.PullAt), db.Now(), one.ID)
+	*one, err = s.GetBillConnection(ctx, spaceID, one.ID)
+	return err
 }
 
 func (s *Store) GetBillConnection(ctx context.Context, spaceID SpaceID, id uuid.UUID) (BillConnection, error) {

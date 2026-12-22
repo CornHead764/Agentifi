@@ -140,19 +140,36 @@ func (s *Store) CreateEmailConnection(ctx context.Context, spaceID SpaceID, one 
 	return wrap("store: create email connection", err)
 }
 
-// UpdateEmailConnection writes the fields a person owns. Secret, cursor and
-// poll stamp have their own queries, so a stale settings save cannot clear a
-// sealed token.
+// SameLogin reports whether two readings of a mailbox sign in to one server as
+// one user, so a secret kept for one may be sent for the other.
+func (c EmailConnection) SameLogin(other EmailConnection) bool {
+	return c.Host == other.Host && c.Port == other.Port && c.Username == other.Username &&
+		c.ClientID == other.ClientID && c.Tenant == other.Tenant
+}
+
+// UpdateEmailConnection writes the fields a person owns, and leaves one as the
+// row now reads. The secret is forgotten in the same write when the server or
+// the login changes (see SameLogin); otherwise secret, cursor and poll stamp
+// have their own queries, so a stale settings save cannot clear them.
 func (s *Store) UpdateEmailConnection(ctx context.Context, spaceID SpaceID, one *EmailConnection) error {
 	db, err := s.household(ctx, spaceID.UUID())
 	if err != nil {
 		return err
 	}
-	return sqliteExecOne(ctx, db.Write(), "store: update email connection",
+	port := PtrIf(one.Port, one.Port != 0)
+	if err := sqliteExecOne(ctx, db.Write(), "store: update email connection",
 		`UPDATE email_connections SET label = ?, address = ?, client_id = ?, tenant = ?, host = ?,
-		        port = ?, username = ?, folder = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+		        port = ?, username = ?, folder = ?, enabled = ?, updated_at = ?,
+		        secret = CASE WHEN host IS ? AND coalesce(port, 993) IS coalesce(?, 993) AND username IS ?
+		                       AND client_id IS ? AND tenant IS ? THEN secret END
+		  WHERE id = ?`,
 		one.Label, one.Address, one.ClientID, one.Tenant, one.Host,
-		PtrIf(one.Port, one.Port != 0), one.Username, one.Folder, one.Enabled, db.Now(), one.ID)
+		port, one.Username, one.Folder, one.Enabled, db.Now(),
+		one.Host, port, one.Username, one.ClientID, one.Tenant, one.ID); err != nil {
+		return err
+	}
+	*one, err = s.GetEmailConnection(ctx, spaceID, one.ID)
+	return err
 }
 
 func (s *Store) GetEmailConnection(ctx context.Context, spaceID SpaceID, id uuid.UUID) (EmailConnection, error) {

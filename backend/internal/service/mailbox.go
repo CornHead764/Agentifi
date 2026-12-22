@@ -185,7 +185,7 @@ func (m *Mailbox) StartGraphSignIn(
 			state.set(MailboxSignInFailed, err.Error())
 			return
 		}
-		if err := m.store.SaveEmailSecret(background, spaceID, connectionID, refreshToken); err != nil {
+		if err := m.keepSecret(background, spaceID, connection, refreshToken); err != nil {
 			state.set(MailboxSignInFailed, "the mailbox signed in and the token could not be stored")
 			m.log().Error("mailbox: sealing a refresh token", "error", err)
 			return
@@ -231,7 +231,24 @@ func (m *Mailbox) SetIMAPPassword(
 	if err := m.verify(connection, password); err != nil {
 		return err
 	}
-	return m.store.SaveEmailSecret(ctx, spaceID, connectionID, password)
+	return m.keepSecret(ctx, spaceID, connection, password)
+}
+
+// keepSecret seals a secret onto the mailbox it was given for, and refuses one
+// whose server or login has changed since connection was read.
+func (m *Mailbox) keepSecret(
+	ctx context.Context, spaceID store.SpaceID, connection store.EmailConnection, secret string,
+) error {
+	return m.store.InHouseholdTx(ctx, spaceID, func(tx *store.Store) error {
+		now, err := tx.GetEmailConnection(ctx, spaceID, connection.ID)
+		if err != nil {
+			return err
+		}
+		if !now.SameLogin(connection) {
+			return ErrConnectionMoved
+		}
+		return tx.SaveEmailSecret(ctx, spaceID, connection.ID, secret)
+	})
 }
 
 func (m *Mailbox) verify(connection store.EmailConnection, password string) error {
@@ -316,8 +333,7 @@ func (m *Mailbox) Poll(
 	if rotated, ok := reader.(provider.RotatedSecret); ok && rotated.RotatedSecret() != "" {
 		// The refresh token rolled during the poll. Seal it before anything else:
 		// the old one will not work again.
-		if sealErr := m.store.SaveEmailSecret(
-			ctx, spaceID, connectionID, rotated.RotatedSecret()); sealErr != nil {
+		if sealErr := m.keepSecret(ctx, spaceID, connection, rotated.RotatedSecret()); sealErr != nil {
 			m.log().Error("mailbox: re-sealing a rolled refresh token", "error", sealErr)
 		}
 	}

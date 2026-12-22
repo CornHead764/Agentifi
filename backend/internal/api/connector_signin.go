@@ -95,7 +95,7 @@ func connectorAgentError(err error, nouns agentNouns) error {
 	case errors.Is(err, provider.ErrBillsAgentUnavailable), errors.Is(err, provider.ErrMerchantAgentUnavailable):
 		return errConflict("%s", nouns.Unavailable)
 	case errors.Is(err, service.ErrNoMailboxForCode), errors.Is(err, service.ErrBillChallengeExpired),
-		errors.Is(err, service.ErrPullRunning):
+		errors.Is(err, service.ErrPullRunning), errors.Is(err, service.ErrConnectionMoved):
 		return errConflict("%s", err.Error())
 	case errors.Is(err, provider.ErrAgentNotFound):
 		return errNotFound(nouns.SignIn)

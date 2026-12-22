@@ -1085,6 +1085,7 @@ func (b *Bills) startConnect(
 	})
 	if err == nil {
 		rememberSignIn(state.SessionID, spaceID, connectionID)
+		rememberSite(state.SessionID, connection.Site)
 		rememberCredential(state.SessionID, store.BillCredential{
 			Username: username, Password: password, TOTPSecret: secret,
 		})
@@ -1162,6 +1163,16 @@ func (b *Bills) RetryConnect(
 		held.credential.Password, "", held.credential.TOTPSecret, connection.SecondFactor)
 }
 
+// signInSites is the site each sign-in was opened at, by the engine's session
+// id, for as long as the sign-in owners.
+var signInSites expiring[string, string]
+
+func rememberSite(sessionID, site string) {
+	if sessionID != "" {
+		signInSites.Put(sessionID, site, time.Now().Add(signInMemory))
+	}
+}
+
 // keptCredentials is the typed password, between the start of the sign-in and
 // its landing, keyed by the engine's session id. It lapses on the same hour as
 // the sign-in owners, so an abandoned dialog leaves nothing.
@@ -1195,6 +1206,7 @@ func (b *Bills) StartLiveConnect(
 		billProfileID(connection), connection.Site, width, height)
 	if err == nil {
 		rememberSignIn(state.SessionID, spaceID, connectionID)
+		rememberSite(state.SessionID, connection.Site)
 	}
 	return state, err
 }
@@ -1423,14 +1435,25 @@ func (b *Bills) CompleteConnect(
 	if len(done.SessionState) == 0 {
 		return nil, fmt.Errorf("the agent handed back no session")
 	}
-	if err := b.store.SaveBillConnectionSession(ctx, spaceID, connectionID,
-		string(done.SessionState), billProfileID(connection), true); err != nil {
-		return nil, err
-	}
-	if held {
-		if err := b.store.SaveBillConnectionCredential(ctx, spaceID, connectionID, credential); err != nil {
-			return nil, err
+	err = b.store.InHouseholdTx(ctx, spaceID, func(tx *store.Store) error {
+		now, err := tx.GetBillConnection(ctx, spaceID, connectionID)
+		if err != nil {
+			return err
 		}
+		if site, known := signInSites.Take(sessionID); known && site != now.Site {
+			return ErrConnectionMoved
+		}
+		if err := tx.SaveBillConnectionSession(ctx, spaceID, connectionID,
+			string(done.SessionState), billProfileID(connection), true); err != nil {
+			return err
+		}
+		if held {
+			return tx.SaveBillConnectionCredential(ctx, spaceID, connectionID, credential)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	for _, one := range done.Subaccounts {
 		subaccount := store.BillSubaccount{

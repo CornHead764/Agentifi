@@ -37,6 +37,10 @@ func ownSignIn(sessionID string, spaceID store.SpaceID, connectionID uuid.UUID) 
 	return nil
 }
 
+// ErrConnectionMoved is a sign-in that finished after its connection was
+// pointed somewhere else: what was typed was for the old address.
+var ErrConnectionMoved = errors.New("the connection was moved to another address during the sign-in; sign in again")
+
 var ErrNoMailboxForCode = errors.New("no mailbox is connected to read the code from")
 
 // MailAnswerer is a connector whose sign-ins AnswerFromMail can answer: Bills
