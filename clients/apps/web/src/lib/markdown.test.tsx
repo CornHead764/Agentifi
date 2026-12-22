@@ -86,6 +86,9 @@ describe('links in what a model writes', () => {
       '<p>[the bank](https://bank.example/login)</p>',
     )
     expect(routed('[elsewhere](//bank.example/login)')).toBe('<p>[elsewhere](//bank.example/login)</p>')
+    for (const path of ['/\\bank.example/login', '/a\\..\\\\bank.example']) {
+      expect(routed(`[elsewhere](${path})`)).not.toContain('<a ')
+    }
     expect(routed('[odd](javascript:alert(1))')).toBe('<p>[odd](javascript:alert(1))</p>')
   })
 })

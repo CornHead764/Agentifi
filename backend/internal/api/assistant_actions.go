@@ -227,6 +227,12 @@ func (a assistantTools) ApplyNow(
 		}
 	}
 
+	// So is a standing instruction: every later run reads it as the household's.
+	if name == "change_endpoint" &&
+		underRoutePattern("/guidance", normalizeDispatchPath(toolString(arguments, "path"))) {
+		return a.Propose(ctx, conversationID, name, arguments)
+	}
+
 	actions, err := a.record(ctx, conversationID, name, arguments)
 	if agreed, ok := asRestatement(err); ok {
 		return agreed, nil

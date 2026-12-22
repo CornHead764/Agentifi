@@ -130,7 +130,7 @@ func (o *OpenExchangeRates) fetch(ctx context.Context, path string) (map[string]
 		default:
 			continue
 		}
-		rate, err := decimal.NewFromString(text)
+		rate, err := domain.RateFromString(text)
 		if err != nil {
 			continue
 		}

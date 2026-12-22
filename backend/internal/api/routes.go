@@ -30,8 +30,9 @@ type RouteResponse struct {
 	// Writes is true for anything that is not a GET, so a reader can tell at a
 	// glance which half of the list is safe to explore.
 	Writes bool `json:"writes"`
-	// Denied is a route the assistant's in-process dispatch refuses. A tool
-	// that hands a model this API honours the same list.
+	// Denied is a route the assistant's in-process dispatch refuses, or a change
+	// to an account, a sign-in or who belongs to a space, which it cannot reach.
+	// A tool that hands a model this API honours the same list.
 	Denied bool `json:"denied"`
 }
 
@@ -44,7 +45,9 @@ func listRoutes(env *Env, w http.ResponseWriter, r *http.Request, sp auth.SpaceC
 			Path:   route.Path(),
 			Scope:  scopeOf(route),
 			Writes: route.Method != http.MethodGet,
-			Denied: refuseDeniedPath(route.Path()) != nil,
+			Denied: refuseDeniedPath(route.Path()) != nil ||
+				personOnlyCalls[route.Method+" "+route.Path()] ||
+				scopeOf(route) != "space" && route.Method != http.MethodGet,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

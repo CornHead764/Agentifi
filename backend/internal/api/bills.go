@@ -292,6 +292,13 @@ func createBillConnection(env *Env, w http.ResponseWriter, r *http.Request, sp a
 		return err
 	}
 
+	if biller.SiteAddress && site != "" {
+		if err := personOnly(r, "Choosing a bill provider's address",
+			"Open Bill providers", "/settings/bills"); err != nil {
+			return err
+		}
+	}
+
 	connection := &store.BillConnection{
 		Biller:           domain.BillerID(body.Biller),
 		Label:            strings.TrimSpace(body.Label),
@@ -398,6 +405,12 @@ func updateBillConnection(env *Env, w http.ResponseWriter, r *http.Request, sp a
 		site, err := billSite(body.Site.Value, biller)
 		if err != nil {
 			return err
+		}
+		if site != connection.Site {
+			if err := personOnly(r, "Moving a bill provider to another address",
+				"Open Bill providers", "/settings/bills"); err != nil {
+				return err
+			}
 		}
 		connection.Site = site
 	}

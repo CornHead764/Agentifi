@@ -236,7 +236,9 @@ They live on the Assistant page and under `/assistant-automations`.
 
 - **Triggers:** a transaction arriving, a daily time, or by hand.
 - **Modes:** observe (answers only), propose (cards) or apply (as apply
-  without asking).
+  without asking). An applying automation's `change_endpoint` call still waits
+  as a card, because the run has read wording that strangers wrote.
+- **Tools:** a run can call only the tools the automation was given.
 - **Runs** queue in a table and a worker takes them one at a time
   (`AUTOMATION_WORKERS` raises that). Within each household and priority,
   pending transaction runs are picked oldest transaction date first across

@@ -201,7 +201,7 @@ func (m *GraphMailbox) token(ctx context.Context) (string, error) {
 
 // get retries a refusal once with a fresh token; a second is revoked consent
 // and must surface.
-func (m *GraphMailbox) get(ctx context.Context, endpoint string, out any) error {
+func (m *GraphMailbox) get(ctx context.Context, endpoint string, limit int64, out any) error {
 	accessToken, err := m.token(ctx)
 	if err != nil {
 		return err
@@ -214,7 +214,7 @@ func (m *GraphMailbox) get(ctx context.Context, endpoint string, out any) error 
 			}
 			request.Header.Set("Authorization", "Bearer "+accessToken)
 			request.Header.Set("Accept", "application/json")
-			return httpx.Read(m.http(), request, MaxMailAttachmentBytes+1<<20)
+			return httpx.Read(m.http(), request, limit)
 		},
 		func(ctx context.Context) (err error) {
 			m.rotated = ""
@@ -247,7 +247,7 @@ func (m *GraphMailbox) folderID(ctx context.Context) (string, error) {
 	var list graphFolderList
 	endpoint := m.api() + "/users/" + url.PathEscape(m.Address) + "/mailFolders?$filter=" +
 		url.QueryEscape("displayName eq '"+strings.ReplaceAll(folder, "'", "''")+"'")
-	if err := m.get(ctx, endpoint, &list); err != nil {
+	if err := m.get(ctx, endpoint, MaxMailAttachmentBytes+1<<20, &list); err != nil {
 		return "", err
 	}
 	for _, one := range list.Value {
@@ -318,7 +318,7 @@ func (m *GraphMailbox) ListNew(
 			break
 		}
 		var answer graphDeltaPage
-		if err := m.get(ctx, next, &answer); err != nil {
+		if err := m.get(ctx, next, graphPageBytes, &answer); err != nil {
 			return out, cursorOf(stand), err
 		}
 		for _, one := range answer.Value {
@@ -368,6 +368,10 @@ func (m *GraphMailbox) message(
 		return message, nil
 	}
 	attachments, err := m.attachments(ctx, one.ID)
+	if errors.Is(err, httpx.ErrTooLarge) {
+		// Read without them, or this one message stops the mailbox for good.
+		return message, nil
+	}
 	if err != nil {
 		return message, err
 	}
@@ -390,7 +394,7 @@ func (m *GraphMailbox) Fetch(ctx context.Context, messageID string) (MailMessage
 	var answer struct {
 		Value []graphMessage `json:"value"`
 	}
-	if err := m.get(ctx, endpoint, &answer); err != nil {
+	if err := m.get(ctx, endpoint, graphPageBytes, &answer); err != nil {
 		return MailMessage{}, false, err
 	}
 	for _, one := range answer.Value {
@@ -409,6 +413,10 @@ func (m *GraphMailbox) Fetch(ctx context.Context, messageID string) (MailMessage
 	}
 	return MailMessage{}, false, nil
 }
+
+// graphPageBytes is the most a page of messages may be: several of the largest
+// a mail service accepts, since a page that is refused is asked for again.
+const graphPageBytes = 64 << 20
 
 // graphMaxPages caps one poll's walk; the next poll carries on.
 const graphMaxPages = 50
@@ -435,7 +443,7 @@ func (m *GraphMailbox) attachments(ctx context.Context, messageID string) ([]Mai
 	var list graphAttachmentList
 	endpoint := m.api() + "/users/" + url.PathEscape(m.Address) + "/messages/" +
 		url.PathEscape(messageID) + "/attachments"
-	if err := m.get(ctx, endpoint, &list); err != nil {
+	if err := m.get(ctx, endpoint, MaxMailAttachmentBytes+1<<20, &list); err != nil {
 		return nil, err
 	}
 	var out []MailAttachment

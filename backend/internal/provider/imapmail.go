@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/quotedprintable"
 	"net"
+	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
@@ -27,6 +31,8 @@ type IMAPMailbox struct {
 	Username string
 	Password string
 	Folder   string
+	// PrivateHosts are the server names allowed to be on a private network.
+	PrivateHosts []string
 
 	// nil means imapclient.DialTLS.
 	Dial func(address string, options *imapclient.Options) (*imapclient.Client, error)
@@ -54,6 +60,33 @@ func (m *IMAPMailbox) folder() string {
 
 const imapSessionTimeout = 5 * time.Minute
 
+// ErrMailHostPrivate is a mail server on the server's own network that nobody
+// running the server has named.
+var ErrMailHostPrivate = errors.New("the mail server is on a private network; whoever runs this " +
+	"server can allow it by name in EMAIL_PRIVATE_HOSTS")
+
+// refusePrivate is a net.Dialer's Control: the address is the one about to be
+// dialed, so a name cannot resolve to one thing here and another later.
+func refusePrivate(_, address string, _ syscall.RawConn) error {
+	to, err := netip.ParseAddrPort(address)
+	if err != nil || !isPubliclyRoutable(to.Addr()) {
+		return ErrMailHostPrivate
+	}
+	return nil
+}
+
+func (m *IMAPMailbox) dialer() *net.Dialer {
+	dialer := &net.Dialer{Timeout: 30 * time.Second}
+	host := strings.ToLower(strings.TrimSpace(m.Host))
+	for _, allowed := range m.PrivateHosts {
+		if strings.ToLower(strings.TrimSpace(allowed)) == host {
+			return dialer
+		}
+	}
+	dialer.Control = refusePrivate
+	return dialer
+}
+
 // dial closes the connection when ctx ends (or after imapSessionTimeout): a
 // half-open socket otherwise blocks a read forever.
 func (m *IMAPMailbox) dial(ctx context.Context) (*imapclient.Client, func(), error) {
@@ -62,8 +95,11 @@ func (m *IMAPMailbox) dial(ctx context.Context) (*imapclient.Client, func(), err
 		dial = imapclient.DialTLS
 	}
 	client, err := dial(m.address(), &imapclient.Options{
-		Dialer: &net.Dialer{Timeout: 30 * time.Second},
+		Dialer: m.dialer(),
 	})
+	if errors.Is(err, ErrMailHostPrivate) {
+		return nil, nil, ErrMailHostPrivate
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("provider: connecting to %s: %w", m.Host, err)
 	}
@@ -129,15 +165,22 @@ func (m *IMAPMailbox) ListNew(
 		return nil, imapCursorOf(stand), fmt.Errorf("provider: reading %s: %w", m.folder(), err)
 	}
 
+	// In UID order, so stopping early leaves the rest above the cursor.
+	sort.Slice(buffers, func(i, j int) bool { return buffers[i].UID < buffers[j].UID })
 	var out []MailMessage
+	held := 0
 	for _, buffer := range buffers {
 		if buffer.Envelope == nil {
 			continue
+		}
+		if held > imapBatchBytes {
+			break
 		}
 		message, err := m.assemble(client, buffer)
 		if err != nil {
 			return out, imapCursorOf(stand), err
 		}
+		held += message.size()
 		out = append(out, message)
 		if uint32(buffer.UID) > stand.LastUID {
 			stand.LastUID = uint32(buffer.UID)
@@ -211,8 +254,11 @@ func (m *IMAPMailbox) fetchParts(
 	}
 	options := &imap.FetchOptions{}
 	for _, part := range parts {
-		options.BodySection = append(options.BodySection,
-			&imap.FetchItemBodySection{Part: part.Path})
+		section := &imap.FetchItemBodySection{Part: part.Path}
+		if part.Kind != imapPartPDF {
+			section.Partial = &imap.SectionPartial{Offset: 0, Size: imapBodyBytes}
+		}
+		options.BodySection = append(options.BodySection, section)
 	}
 	buffers, err := client.Fetch(imap.UIDSetNum(uid), options).Collect()
 	if err != nil {
@@ -225,6 +271,22 @@ func (m *IMAPMailbox) fetchParts(
 		}
 	}
 	return out, nil
+}
+
+// imapBodyBytes is as much of a text or HTML body as is read, and
+// imapBatchBytes about how much one poll holds before leaving the rest of the
+// new mail for the next.
+const (
+	imapBodyBytes  = 4 << 20
+	imapBatchBytes = 64 << 20
+)
+
+func (m MailMessage) size() int {
+	total := len(m.Text) + len(m.HTML)
+	for _, one := range m.Attachments {
+		total += len(one.Bytes)
+	}
+	return total
 }
 
 type imapPart struct {
@@ -368,8 +430,12 @@ func assembleIMAPMessage(
 func decodeIMAPPart(encoding string, raw []byte) []byte {
 	switch strings.ToLower(strings.TrimSpace(encoding)) {
 	case "base64":
-		decoded, err := base64.StdEncoding.DecodeString(
-			strings.Join(strings.Fields(string(raw)), ""))
+		text := strings.Join(strings.Fields(string(raw)), "")
+		if len(raw) >= imapBodyBytes {
+			// Cut there, so it can end part way through a group of four.
+			text = text[:len(text)/4*4]
+		}
+		decoded, err := base64.StdEncoding.DecodeString(text)
 		if err != nil {
 			return raw
 		}

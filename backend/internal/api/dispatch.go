@@ -63,11 +63,31 @@ var dispatchDeniedRoutes = []string{
 	// Not a credential, but it opens the merchant's site once for every order
 	// still without an invoice, far more than a pull: the person's call.
 	"/merchants/{merchant}/accounts/{id}/backfill",
+	"/merchants/{merchant}/accounts/{id}/connect",
+	"/connections/{connection_id}/token",
+	// Not a credential, but every later alert goes to the address registered.
+	"/notifications/push",
 	// It mints the token a device sends odometer readings with.
 	"/accounts/{account_id}/odometer-feed",
 	// Not a credential either, but it fills a whole space from a file only the
 	// person has, and nothing short of deleting the space undoes it.
 	"/simplifi-import",
+}
+
+// personOnlyCalls are whole requests personOnly refuses, beside others on the
+// same path that stay open.
+var personOnlyCalls = map[string]bool{
+	"POST /connections": true, "POST /email/connections": true,
+}
+
+// personOnly refuses an in-process call one part of a route the assistant may
+// otherwise use: pointing the app at an outside service, or at a different one.
+func personOnly(r *http.Request, what, label, link string) error {
+	if !dispatched(r.Context()) {
+		return nil
+	}
+	return errBadRequest("%s is the person's to do, so it is not reachable from here. Give them "+
+		"this link, which opens it: [%s](%s)", what, label, link)
 }
 
 // deniedDispatchPath reports a route no in-process call may reach.
@@ -286,7 +306,10 @@ func normalizeDispatchPath(path string) string {
 		path = parsed.Path
 	}
 	path = browser.WithoutQuery(path)
-	path = strings.TrimPrefix(path, "/api")
+	// Every one, so a path means the same however often it is normalized.
+	for path == "/api" || strings.HasPrefix(path, "/api/") {
+		path = strings.TrimPrefix(path, "/api")
+	}
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
@@ -372,6 +395,10 @@ func humanOnlyLink(path string) (string, string) {
 		return "Sign in to the mailbox", withID("/settings/email", "sign-in", at(2))
 	case at(0) == "email":
 		return "Open Email", "/settings/email"
+	case at(0) == "connections":
+		return "Open Accounts", "/settings/accounts"
+	case at(0) == "notifications":
+		return "Open Notifications", "/settings/notifications"
 	case at(0) == "merchants":
 		merchant, known := domain.MerchantByID(domain.MerchantID(at(1)))
 		if !known {

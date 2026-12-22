@@ -25,10 +25,33 @@ type Rate = decimal.Decimal
 
 var Zero = Money{}
 
+// maxNumberText and maxExponent bound a number somebody else wrote. Working out
+// 1e2000000000 takes longer than anyone will wait, and no real figure is near.
+const (
+	maxNumberText = 128
+	maxExponent   = 64
+)
+
+// RateFromString parses a serialized number, and refuses one too long or too
+// large to be a figure.
+func RateFromString(s string) (Rate, error) {
+	if len(s) > maxNumberText {
+		return decimal.Zero, fmt.Errorf("a number of %d characters", len(s))
+	}
+	d, err := decimal.NewFromString(s)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	if d.Exponent() > maxExponent || d.Exponent() < -maxNumberText {
+		return decimal.Zero, fmt.Errorf("the exponent %d is out of range", d.Exponent())
+	}
+	return d, nil
+}
+
 // FromString parses a stored or serialized amount. There is deliberately no
 // FromFloat: an escape hatch would be used.
 func FromString(s string) (Money, error) {
-	d, err := decimal.NewFromString(s)
+	d, err := RateFromString(s)
 	if err != nil {
 		return Zero, fmt.Errorf("money: cannot parse %q: %w", s, err)
 	}

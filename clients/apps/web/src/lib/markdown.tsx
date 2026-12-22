@@ -40,7 +40,7 @@ export function blocksOf(source: string): Block[] {
 export function inlineNodes(text: string, keyPrefix = ''): ReactNode[] {
   const out: ReactNode[] = []
   // Code first: a backtick span is literal, so marks inside it are not marks.
-  const pattern = /(`[^`]+`)|(\[[^\]]+\]\(\/(?!\/)[^)\s]*\))|(\*\*[^*]+\*\*)|(\*[^*]+\*)/g
+  const pattern = /(`[^`]+`)|(\[[^\]]+\]\(\/(?![/\\])[^)\s\\]*\))|(\*\*[^*]+\*\*)|(\*[^*]+\*)/g
   let last = 0
   let match: RegExpExecArray | null
   let index = 0

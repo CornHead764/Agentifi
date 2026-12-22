@@ -136,7 +136,7 @@ class AgentifiClient:
     space_id: str = ""
     space_name: str = ""
     _spaces: list[dict[str, Any]] = field(default_factory=list)
-    _denied: list[str] | None = None
+    _denied: list[tuple[str, str]] | None = None
 
     # --- plumbing --------------------------------------------------------
 
@@ -232,7 +232,7 @@ class AgentifiClient:
 
     # --- verbs -----------------------------------------------------------
 
-    def _denied_routes(self) -> list[str]:
+    def _denied_routes(self) -> list[tuple[str, str]]:
         """The routes the server says a model may not reach, read once.
 
         Fails closed: a server whose listing does not say is refused outright
@@ -243,7 +243,7 @@ class AgentifiClient:
                 raise AgentifiError(0, "this server's route listing does not say which routes "
                                        "are off limits; update it before using this tool",
                                     "/routes")
-            self._denied = [one["path"] for one in routes if one.get("denied")]
+            self._denied = [(one["method"], one["path"]) for one in routes if one.get("denied")]
         return self._denied
 
     def _refuse(self, method: str, path: str) -> None:
@@ -252,8 +252,8 @@ class AgentifiClient:
         bare = urllib.parse.urlsplit(path).path
         if bare.startswith("/api/"):
             bare = bare[len("/api"):]
-        for pattern in self._denied_routes():
-            if _under_route(pattern, bare):
+        for denied_method, pattern in self._denied_routes():
+            if denied_method == method and _under_route(pattern, bare):
                 raise AgentifiError(0, f"{pattern} is refused to a model, as it is to the "
                                        "in-app assistant; a person does that in the app", path)
 

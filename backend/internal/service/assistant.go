@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -255,7 +256,7 @@ func (a *Assistant) converse(
 			Role: "assistant", ToolCalls: reply.ToolCalls,
 		})
 		for _, call := range reply.ToolCalls {
-			result, arguments := a.runTool(ctx, conversationID, call, policy)
+			result, arguments := a.runTool(ctx, conversationID, call, tools, policy)
 			out.ToolCalls = append(out.ToolCalls, call.Function.Name)
 
 			kept := result
@@ -292,7 +293,8 @@ func (a *Assistant) converse(
 // was given. Errors come back as JSON for the model to correct on the next
 // round rather than failing the request.
 func (a *Assistant) runTool(
-	ctx context.Context, conversationID uuid.UUID, call provider.ToolCall, policy writePolicy,
+	ctx context.Context, conversationID uuid.UUID, call provider.ToolCall,
+	offered []domain.AssistantTool, policy writePolicy,
 ) (string, map[string]any) {
 	arguments := map[string]any{}
 	if raw := strings.TrimSpace(call.Function.Arguments); raw != "" && raw != "null" {
@@ -315,12 +317,16 @@ func (a *Assistant) runTool(
 		return fmt.Sprintf(`{"error":%q}`,
 			fmt.Sprintf("%s is only available when a person is asking", tool.Name)), arguments
 	}
+	if tool.Writes && !policy.allowed {
+		return `{"error":"this household has not switched changes on for the assistant, ` +
+			`so nothing can be changed from here. Say what you would change instead."}`, arguments
+	}
+	if !slices.ContainsFunc(offered, func(one domain.AssistantTool) bool { return one.Name == tool.Name }) {
+		return fmt.Sprintf(`{"error":%q}`,
+			fmt.Sprintf("%s is not one of the tools this was given", tool.Name)), arguments
+	}
 	run := a.Tools.Run
 	if tool.Writes {
-		if !policy.allowed {
-			return `{"error":"this household has not switched changes on for the assistant, ` +
-				`so nothing can be changed from here. Say what you would change instead."}`, arguments
-		}
 		proposer, able := a.Tools.(ActionProposer)
 		if !able {
 			return `{"error":"changes cannot be proposed here"}`, arguments
@@ -329,6 +335,9 @@ func (a *Assistant) runTool(
 		switch {
 		case policy.dryRun:
 			act = proposer.Simulate
+		case policy.apply && policy.unattended && tool.AnyRoute:
+			// The run has read wording strangers wrote, and this tool reaches
+			// nearly every route: it waits as a card.
 		case policy.apply:
 			act = proposer.ApplyNow
 		}

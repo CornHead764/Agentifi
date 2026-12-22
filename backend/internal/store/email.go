@@ -141,9 +141,10 @@ func (s *Store) CreateEmailConnection(ctx context.Context, spaceID SpaceID, one 
 }
 
 // SameLogin reports whether two readings of a mailbox sign in to one server as
-// one user, so a secret kept for one may be sent for the other.
+// one user, so a secret kept for one may be used for the other. An Office 365
+// sign-in can open any mailbox its owner may read, and the address picks which.
 func (c EmailConnection) SameLogin(other EmailConnection) bool {
-	return c.Host == other.Host && c.Port == other.Port && c.Username == other.Username &&
+	return (c.Kind != EmailKindGraph || c.Address == other.Address) && c.Host == other.Host && c.Port == other.Port && c.Username == other.Username &&
 		c.ClientID == other.ClientID && c.Tenant == other.Tenant
 }
 
@@ -161,11 +162,12 @@ func (s *Store) UpdateEmailConnection(ctx context.Context, spaceID SpaceID, one 
 		`UPDATE email_connections SET label = ?, address = ?, client_id = ?, tenant = ?, host = ?,
 		        port = ?, username = ?, folder = ?, enabled = ?, updated_at = ?,
 		        secret = CASE WHEN host IS ? AND coalesce(port, 993) IS coalesce(?, 993) AND username IS ?
-		                       AND client_id IS ? AND tenant IS ? THEN secret END
+		                       AND client_id IS ? AND tenant IS ?
+		                       AND (kind <> ? OR address IS ?) THEN secret END
 		  WHERE id = ?`,
 		one.Label, one.Address, one.ClientID, one.Tenant, one.Host,
 		port, one.Username, one.Folder, one.Enabled, db.Now(),
-		one.Host, port, one.Username, one.ClientID, one.Tenant, one.ID); err != nil {
+		one.Host, port, one.Username, one.ClientID, one.Tenant, EmailKindGraph, one.Address, one.ID); err != nil {
 		return err
 	}
 	*one, err = s.GetEmailConnection(ctx, spaceID, one.ID)

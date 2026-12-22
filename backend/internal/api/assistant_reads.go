@@ -409,6 +409,9 @@ func (a assistantTools) readEndpoint(
 	if mailTextPath(path) {
 		return nil, fmt.Errorf("read a message's text with read_mail instead")
 	}
+	if mailListPath(path) {
+		return nil, fmt.Errorf("list messages with list_mail instead")
+	}
 
 	query, err := toolQuery(arguments)
 	if err != nil {

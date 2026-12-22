@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/CornHead764/agentifi/backend/internal/domain"
@@ -35,6 +36,29 @@ func TestAMailboxMovedToAnotherServerOrLoginForgetsItsPassword(t *testing.T) {
 			require.Equal(t, false, moved["connected"])
 			l.alex.post("/email/connections/"+id+"/poll", nil)
 			require.Empty(t, opened, "the kept password went to the new address")
+		})
+	}
+}
+
+func TestAnOffice365SignInIsForgottenWhenItsMailboxChanges(t *testing.T) {
+	for field, value := range map[string]any{
+		"address": "someone@example.invalid", "client_id": "another-app", "tenant": "another-tenant",
+	} {
+		t.Run(field, func(t *testing.T) {
+			l := buildLedger(t)
+			id := newMailboxConnection(l.alex, map[string]any{
+				"kind": "graph", "client_id": "app", "tenant": "tenant", "host": "",
+			})["id"].(string)
+			sealed, err := sealedStore(l.env)
+			require.NoError(t, err)
+			require.NoError(t, sealed.SaveEmailSecret(
+				t.Context(), store.SpaceIDOf(l.id("space")), uuid.MustParse(id), "invented-token"))
+			kept := l.alex.patch("/email/connections/"+id, map[string]any{"label": "renamed"}).
+				requireStatus(http.StatusOK).json()
+			require.Equal(t, true, kept["connected"])
+			moved := l.alex.patch("/email/connections/"+id, map[string]any{field: value}).
+				requireStatus(http.StatusOK).json()
+			require.Equal(t, false, moved["connected"])
 		})
 	}
 }

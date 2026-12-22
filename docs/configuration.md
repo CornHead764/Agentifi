@@ -266,6 +266,7 @@ The watched mailbox is connected in the app. These tune it:
 | `EMAIL_LOOKBACK_DAYS` | `30` | how far back its first read goes |
 | `EMAIL_OTP_RELAYS` | unset | addresses an SMS-to-email forwarder sends relayed codes from, comma-separated |
 | `EMAIL_FORWARDERS` | unset | addresses beyond the mailbox's own domain whose forwarded mail is read as the original |
+| `EMAIL_PRIVATE_HOSTS` | unset | IMAP servers a mailbox may use although they are on a private network, comma-separated; any other private address is refused |
 
 ## The assistant
 

@@ -573,6 +573,9 @@ func createConnection(env *Env, w http.ResponseWriter, r *http.Request, sp auth.
 	if !env.Live().SimpleFINEnabled {
 		return errBadRequest("SimpleFIN is not enabled on this server")
 	}
+	if err := personOnly(r, "Connecting a bank", "Open Accounts", "/settings/accounts"); err != nil {
+		return err
+	}
 	var body ConnectionCreate
 	if err := decodeBody(r, &body); err != nil {
 		return err

@@ -437,7 +437,7 @@ func queryRate(
 	if raw == "" {
 		return fallback, nil
 	}
-	value, err := decimal.NewFromString(raw)
+	value, err := domain.RateFromString(raw)
 	if err != nil {
 		return decimal.Zero, errInvalid("decimal_parsing", []string{"query", key},
 			"%s must be a decimal fraction such as \"0.07\"", key)

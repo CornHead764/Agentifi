@@ -5,6 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
 	"time"
 
 	"github.com/CornHead764/agentifi/backend/internal/billers"
@@ -525,10 +528,33 @@ func (e Bills) aimed(module billers.Module, site string) (billers.Module, error)
 	if site == "" {
 		return module, nil
 	}
+	if biller, known := domain.BillerByID(module.ID()); known && biller.SiteAddress && !e.sitePublic(site) {
+		return nil, agentError(provider.ErrAgentBadRequest,
+			"%s was not found, or is on this server's own network, which it does not open", site)
+	}
 	if sited, ok := module.(billers.SiteModule); ok {
 		return sited.WithSite(site), nil
 	}
 	return module, nil
+}
+
+// sitePublic reports whether a person's portal address resolves, and to nothing
+// on this server's own network. The browser looks the name up again itself.
+func (e *Engine) sitePublic(site string) bool {
+	parsed, err := url.Parse(site)
+	if err != nil {
+		return false
+	}
+	lookup := e.Lookup
+	if lookup == nil {
+		lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	addrs, err := lookup(ctx, parsed.Hostname())
+	return err == nil && len(addrs) > 0 && !provider.AnyPrivate(addrs)
 }
 
 func accountHintOf(session billers.Session) string {

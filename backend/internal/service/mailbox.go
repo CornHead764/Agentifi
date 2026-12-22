@@ -47,6 +47,8 @@ type Mailbox struct {
 	// forwarded. Any address at the watched mailbox's own domain counts without
 	// being listed; nobody else's "From:" line is believed.
 	Forwarders []string
+	// PrivateHosts are the IMAP servers allowed to be on a private network.
+	PrivateHosts []string
 	// Lookback is how far back a first read goes.
 	Lookback time.Duration
 	// PollEvery is the scheduler's interval, which is also what "due" means.
@@ -265,7 +267,7 @@ func (m *Mailbox) verify(connection store.EmailConnection, password string) erro
 	reader := &provider.IMAPMailbox{
 		Host: connection.Host, Port: connection.Port,
 		Username: textutil.FirstNonBlank(connection.Username, connection.Address),
-		Password: password, Folder: connection.Folder,
+		Password: password, Folder: connection.Folder, PrivateHosts: m.PrivateHosts,
 	}
 	return reader.Verify(context.Background())
 }
@@ -284,7 +286,7 @@ func (m *Mailbox) open(connection store.EmailConnection, secret string) (provide
 		return &provider.IMAPMailbox{
 			Host: connection.Host, Port: connection.Port,
 			Username: textutil.FirstNonBlank(connection.Username, connection.Address),
-			Password: secret, Folder: connection.Folder,
+			Password: secret, Folder: connection.Folder, PrivateHosts: m.PrivateHosts,
 		}, nil
 	default:
 		return nil, fmt.Errorf("mailbox: %q is not a kind of mailbox this build reads", connection.Kind)

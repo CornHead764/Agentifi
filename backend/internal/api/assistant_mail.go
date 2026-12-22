@@ -13,6 +13,7 @@ import (
 
 	"github.com/CornHead764/agentifi/backend/internal/billmail"
 	"github.com/CornHead764/agentifi/backend/internal/service"
+	"github.com/CornHead764/agentifi/backend/internal/textutil"
 )
 
 // The assistant's two mail tools, both through dispatch to the /email routes
@@ -67,11 +68,27 @@ func (a assistantTools) listMail(ctx context.Context, arguments map[string]any) 
 			break
 		}
 		out = append(out, row{
-			ID: one.ID.String(), From: one.Sender, Subject: one.Subject,
-			ReceivedAt: one.ReceivedAt.UTC().Format("2006-01-02 15:04 MST"), Outcome: one.Outcome, Note: one.Note,
+			ID: one.ID.String(), From: textutil.Clip(one.Sender, mailFieldLimit),
+			Subject:    textutil.Clip(one.Subject, mailFieldLimit),
+			ReceivedAt: one.ReceivedAt.UTC().Format("2006-01-02 15:04 MST"), Outcome: one.Outcome,
+			Note: textutil.Clip(one.Note, mailFieldLimit),
 		})
 	}
-	return map[string]any{"messages": out, "returned": len(out)}, nil
+	return map[string]any{
+		"rule": service.UntrustedMailRule, "messages": out, "returned": len(out),
+	}, nil
+}
+
+// mailFieldLimit is as much of a sender, subject or note as a listing gives.
+const mailFieldLimit = 200
+
+// mailListPath says a path lists messages, which read_endpoint leaves to
+// list_mail: a sender and a subject are a stranger's words, and an automation
+// is never given the mail.
+func mailListPath(path string) bool {
+	path = normalizeDispatchPath(path)
+	return path == "/email/messages" ||
+		underRoutePattern("/email/connections/{connection_id}/messages", path)
 }
 
 func (a assistantTools) readMail(ctx context.Context, arguments map[string]any) (any, error) {

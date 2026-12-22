@@ -198,7 +198,8 @@ var reservedPrefixes = []netip.Prefix{
 func isPubliclyRoutable(addr netip.Addr) bool {
 	// An IPv4-mapped address would otherwise miss every v4 range.
 	addr = addr.Unmap()
-	if !addr.IsValid() {
+	// A prefix never contains an address with a zone, which is link-local anyway.
+	if !addr.IsValid() || addr.Zone() != "" {
 		return false
 	}
 	for _, prefix := range reservedPrefixes {
@@ -207,6 +208,16 @@ func isPubliclyRoutable(addr netip.Addr) bool {
 		}
 	}
 	return true
+}
+
+// AnyPrivate reports whether one of a host's addresses is not public.
+func AnyPrivate(addrs []netip.Addr) bool {
+	for _, addr := range addrs {
+		if !isPubliclyRoutable(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func endpointHost(raw string) string {

@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -62,6 +63,8 @@ type Engine struct {
 	// Sleep is injectable because an authenticator code minted at the tail of
 	// its step waits for the next one.
 	Sleep func(time.Duration)
+	// Lookup resolves a portal's host. Nil is the system's resolver.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	// Print turns a module's HTML invoice into a PDF, offline and with
 	// scripts off. Nil files no HTML invoice.
 	Print func(page string) ([]byte, error)

@@ -107,6 +107,9 @@ var Settings = []Setting{
 	{Key: "EMAIL_FORWARDERS", Group: "Bill mailbox", Kind: KindList,
 		Label: "Forwarders",
 		Help:  "Addresses beyond the mailbox's own domain whose forwarded mail is read as the original, comma-separated."},
+	{Key: "EMAIL_PRIVATE_HOSTS", Group: "Bill mailbox", Kind: KindList,
+		Label: "Mail servers on your network",
+		Help:  "IMAP servers a mailbox may use although they are on a private network, comma-separated."},
 
 	{Key: "ASSISTANT_ALLOWED_HOSTS", Group: "Assistant", Kind: KindList, Live: true,
 		Label: "Allowed model hosts",

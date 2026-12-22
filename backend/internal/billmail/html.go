@@ -73,17 +73,22 @@ func bodyText(m Message) string {
 	return StripHTML(m.HTML)
 }
 
+// cut drops every block from an open to its shut, and everything after an open
+// that is never shut.
 func cut(body string, open, shut *regexp.Regexp) string {
+	var out strings.Builder
 	for {
 		start := open.FindStringIndex(body)
 		if start == nil {
-			return body
+			out.WriteString(body)
+			return out.String()
 		}
+		out.WriteString(body[:start[0]])
 		rest := shut.FindStringIndex(body[start[1]:])
 		if rest == nil {
-			return body[:start[0]]
+			return out.String()
 		}
-		body = body[:start[0]] + body[start[1]+rest[1]:]
+		body = body[start[1]+rest[1]:]
 	}
 }
 

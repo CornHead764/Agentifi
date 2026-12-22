@@ -31,7 +31,7 @@ func TestAnIMAPServerThatNeverAnswersDoesNotOutliveTheCall(t *testing.T) {
 
 	mailbox := &IMAPMailbox{
 		Host: host, Port: portNumber, Username: "someone", Password: "invented",
-		Dial: imapclient.DialInsecure,
+		Dial: imapclient.DialInsecure, PrivateHosts: []string{host},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()

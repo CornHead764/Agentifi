@@ -525,7 +525,7 @@ func (n sfNumber) rate() (domain.Rate, bool) {
 	if n.text == "" {
 		return decimal.Zero, false
 	}
-	d, err := decimal.NewFromString(n.text)
+	d, err := domain.RateFromString(n.text)
 	if err != nil {
 		return decimal.Zero, false
 	}

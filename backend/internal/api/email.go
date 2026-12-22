@@ -168,6 +168,9 @@ func listEmailConnections(env *Env, w http.ResponseWriter, r *http.Request, sp a
 }
 
 func createEmailConnection(env *Env, w http.ResponseWriter, r *http.Request, sp auth.SpaceContext) error {
+	if err := personOnly(r, "Connecting a mailbox", "Open Email", "/settings/email"); err != nil {
+		return err
+	}
 	var body EmailConnectionCreate
 	if err := decodeBody(r, &body); err != nil {
 		return err
@@ -241,6 +244,13 @@ func updateEmailConnection(env *Env, w http.ResponseWriter, r *http.Request, sp 
 	}
 	if err := checkMailbox(&connection); err != nil {
 		return err
+	}
+	// The address too: mail forwarded from its domain is believed.
+	if !before.SameLogin(connection) || before.Address != connection.Address {
+		if err := personOnly(r, "Moving a mailbox to another server, login or address",
+			"Open Email", "/settings/email"); err != nil {
+			return err
+		}
 	}
 	if err := checkMailboxLabelFree(env, r, sp, connection, connection.ID); err != nil {
 		return err
@@ -439,6 +449,7 @@ func NewMailbox(env *Env) *service.Mailbox {
 	if env.Cfg != nil {
 		mailbox.Relays = env.Cfg.EmailOTPRelays
 		mailbox.Forwarders = env.Cfg.EmailForwarders
+		mailbox.PrivateHosts = env.Cfg.EmailPrivateHosts
 		mailbox.PollEvery = env.Cfg.EmailPollEvery
 		if env.Cfg.EmailLookbackDays > 0 {
 			mailbox.Lookback = time.Duration(env.Cfg.EmailLookbackDays) * 24 * time.Hour

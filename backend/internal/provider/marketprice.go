@@ -373,7 +373,7 @@ func decimalFromJSON(candidates ...*json.Number) (domain.Rate, bool) {
 		if candidate == nil || string(*candidate) == "" {
 			continue
 		}
-		value, err := decimal.NewFromString(string(*candidate))
+		value, err := domain.RateFromString(string(*candidate))
 		if err != nil {
 			continue
 		}
