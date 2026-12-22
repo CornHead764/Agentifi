@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/CornHead764/agentifi/backend/internal/domain"
+	"github.com/CornHead764/agentifi/backend/internal/provider"
 	"github.com/CornHead764/agentifi/backend/internal/store"
 	"github.com/CornHead764/agentifi/backend/internal/textutil"
 )
@@ -420,7 +421,7 @@ func (m *Mapper) attachments(storeName, recordID string, txn *store.Transaction,
 			Filename:      filename,
 			ContentType:   item.textOr("contentType", item.textOr("mimeType", "application/octet-stream", 128), 128),
 			SizeBytes:     size,
-			StorageKey:    "simplifi-import:" + documentID,
+			StorageKey:    provider.SimplifiDocumentKey(documentID),
 		}
 		if r.failed() {
 			return

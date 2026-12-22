@@ -239,7 +239,7 @@ Each of these is a named warning in the run's report.
 | An envelope with no `rolloverAmount` | Its rollover starts at zero. |
 | `isAutoRelease` is Simplifi's one switch for rollover, with no separate setting for an overspend | It sets `auto_release_rollover`, and `roll_under` takes its opposite, so an imported envelope carries unspent funds and overspending together, or neither, as it did there. |
 | No `effective_date` equivalent | `effective_date` is null (read as "same as `date`"); card-charge cash-flow timing comes from the account's `statement_close_day` afterwards. |
-| Attachment files are not in the export | The document record is; `storage_key` is `simplifi-import:<documentId>` with no file behind it. |
+| Attachment files are not in the export | The document record is; `storage_key` is `simplifi-import:<documentId>`, the id percent-encoded, with no file behind it. |
 | Transaction `type` / `subtype` (investment actions) and category `usageType` | No column; warned per occurrence. |
 | `accountNumberMasked` longer than eight characters | The trailing eight are kept, which is what the relink screen pairs on. |
 

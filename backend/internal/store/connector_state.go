@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/CornHead764/agentifi/backend/internal/provider"
 )
 
 // connectorState names the household-local columns shared by signed-in connectors.
@@ -247,10 +248,9 @@ func (s *Store) connectorEvidence(ctx context.Context, c connectorState, spaceID
 	if !key.Valid {
 		return nil, ErrNotFound
 	}
-	path := filepath.Join(s.sqlite.dataDir, filepath.FromSlash(key.V))
-	rel, err := filepath.Rel(s.sqlite.dataDir, path)
-	if err != nil || !filepath.IsLocal(rel) {
-		return nil, fmt.Errorf("store: invalid connector evidence storage key")
+	path, err := provider.DocumentPath(s.sqlite.dataDir, key.V)
+	if err != nil {
+		return nil, wrap("store: connector evidence", err)
 	}
 	data, err := os.ReadFile(path)
 	return data, wrap("store: read connector evidence", err)

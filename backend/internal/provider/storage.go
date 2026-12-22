@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 type StoredFile struct {
@@ -35,24 +34,16 @@ type LocalStorage struct {
 
 func (l *LocalStorage) Name() string { return "local" }
 
-// resolve rejects any key escaping BasePath: keys are built from user-supplied
-// filenames.
+// resolve finds a key's file, and refuses a key that names anything but a file
+// in the attachments: BasePath holds the databases too.
 func (l *LocalStorage) resolve(storageKey string) (string, error) {
 	base, err := filepath.Abs(l.BasePath)
 	if err != nil {
 		return "", fmt.Errorf("storage: base path: %w", err)
 	}
-	// Join would quietly contain an absolute key, hiding a caller bug that can
-	// make two attachments share a path.
-	if filepath.IsAbs(storageKey) {
-		return "", fmt.Errorf("storage: storage key %q must be relative", storageKey)
-	}
-	full := filepath.Clean(filepath.Join(base, storageKey))
-	if full != base && !strings.HasPrefix(full, base+string(filepath.Separator)) {
-		return "", fmt.Errorf("storage: invalid storage key %q", storageKey)
-	}
-	if full == base {
-		return "", fmt.Errorf("storage: invalid storage key %q", storageKey)
+	full, err := DocumentPath(base, storageKey)
+	if err != nil {
+		return "", fmt.Errorf("storage: storage key %q: %w", storageKey, err)
 	}
 	return full, nil
 }
@@ -73,6 +64,9 @@ func (l *LocalStorage) Upload(_ context.Context, storageKey string, data []byte,
 }
 
 func (l *LocalStorage) Download(_ context.Context, storageKey string) ([]byte, error) {
+	if DocumentKeyHasNoFile(storageKey) {
+		return nil, fmt.Errorf("%w: %s", ErrFileNotFound, storageKey)
+	}
 	path, err := l.resolve(storageKey)
 	if err != nil {
 		return nil, err
@@ -89,6 +83,9 @@ func (l *LocalStorage) Download(_ context.Context, storageKey string) ([]byte, e
 
 // Delete is idempotent: cleanup paths retry.
 func (l *LocalStorage) Delete(_ context.Context, storageKey string) error {
+	if DocumentKeyHasNoFile(storageKey) {
+		return nil
+	}
 	path, err := l.resolve(storageKey)
 	if err != nil {
 		return err

@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,58 +15,82 @@ func newLocalStorage(t *testing.T) *LocalStorage {
 }
 
 func TestUploadWritesTheFileAndReportsItsSize(t *testing.T) {
-	store := newLocalStorage(t)
-	stored, err := store.Upload(context.Background(), "receipts/a.pdf", []byte("hello"), "application/pdf")
+	storage := newLocalStorage(t)
+	stored, err := storage.Upload(context.Background(), "attachments/space/a.pdf", []byte("hello"), "application/pdf")
 	require.NoError(t, err)
-	require.Equal(t, StoredFile{StorageKey: "receipts/a.pdf", Size: 5, ContentType: "application/pdf"}, stored)
+	require.Equal(t, StoredFile{StorageKey: "attachments/space/a.pdf", Size: 5, ContentType: "application/pdf"}, stored)
 
-	onDisk, err := os.ReadFile(filepath.Join(store.BasePath, "receipts", "a.pdf"))
+	onDisk, err := os.ReadFile(filepath.Join(storage.BasePath, "attachments", "space", "a.pdf"))
 	require.NoError(t, err)
 	require.Equal(t, "hello", string(onDisk))
 }
 
 func TestUploadCreatesTheParentDirectories(t *testing.T) {
-	store := newLocalStorage(t)
-	_, err := store.Upload(context.Background(), "a/b/c/d.txt", []byte("x"), "text/plain")
+	storage := newLocalStorage(t)
+	_, err := storage.Upload(context.Background(), "attachments/space/d.txt", []byte("x"), "text/plain")
 	require.NoError(t, err)
 
-	data, err := store.Download(context.Background(), "a/b/c/d.txt")
+	data, err := storage.Download(context.Background(), "attachments/space/d.txt")
 	require.NoError(t, err)
 	require.Equal(t, "x", string(data))
 }
 
 func TestDownloadingAMissingKeyIsNotFoundNotAStorageFailure(t *testing.T) {
-	store := newLocalStorage(t)
-	_, err := store.Download(context.Background(), "nope.pdf")
+	storage := newLocalStorage(t)
+	_, err := storage.Download(context.Background(), "attachments/space/nope.pdf")
 	require.ErrorIs(t, err, ErrFileNotFound)
 }
 
 func TestDeleteIsSafeToRetry(t *testing.T) {
-	store := newLocalStorage(t)
-	_, err := store.Upload(context.Background(), "a.txt", []byte("x"), "text/plain")
+	storage := newLocalStorage(t)
+	_, err := storage.Upload(context.Background(), "attachments/space/a.txt", []byte("x"), "text/plain")
 	require.NoError(t, err)
 
-	require.NoError(t, store.Delete(context.Background(), "a.txt"))
-	require.NoError(t, store.Delete(context.Background(), "a.txt"))
+	require.NoError(t, storage.Delete(context.Background(), "attachments/space/a.txt"))
+	require.NoError(t, storage.Delete(context.Background(), "attachments/space/a.txt"))
 }
 
-func TestATraversingKeyNeverEscapesTheBaseDirectory(t *testing.T) {
-	// Storage keys are built from user-supplied filenames.
-	store := newLocalStorage(t)
-	for _, key := range []string{"../escape.txt", "a/../../escape.txt", "/etc/passwd", "", "."} {
-		_, err := store.Upload(context.Background(), key, []byte("x"), "text/plain")
-		require.Error(t, err, "upload accepted %q", key)
+func TestAKeyOutsideTheAttachmentsIsRefused(t *testing.T) {
+	storage := newLocalStorage(t)
+	beside := filepath.Join(storage.BasePath, "server.db")
+	require.NoError(t, os.WriteFile(beside, []byte("database"), 0o600))
+	for _, key := range []string{
+		"../escape.txt", "attachments/../../escape.txt", "/etc/passwd", "", ".",
+		"server.db", "attachments/../server.db", "attachments/space/../../server.db",
+		"x/../server.db", "./server.db", "households/h.db", "attachments", "attachments/server.db",
+		"attachments//server.db", "attachments/space/", "attachments/space/..", `attachments/space/..\..\server.db`,
+	} {
+		_, err := storage.Upload(context.Background(), key, []byte("x"), "text/plain")
+		require.ErrorIs(t, err, ErrDocumentKey, "upload accepted %q", key)
 
-		_, err = store.Download(context.Background(), key)
-		require.Error(t, err, "download accepted %q", key)
-		require.False(t, errors.Is(err, ErrFileNotFound), "%q was reported as merely missing", key)
+		_, err = storage.Download(context.Background(), key)
+		require.ErrorIs(t, err, ErrDocumentKey, "download accepted %q", key)
 
-		require.Error(t, store.Delete(context.Background(), key), "delete accepted %q", key)
+		require.ErrorIs(t, storage.Delete(context.Background(), key), ErrDocumentKey,
+			"delete accepted %q", key)
 	}
+	data, err := os.ReadFile(beside)
+	require.NoError(t, err)
+	require.Equal(t, "database", string(data))
+}
+
+func TestADocumentImportedWithoutItsFileHasNone(t *testing.T) {
+	storage := newLocalStorage(t)
+	beside := filepath.Join(storage.BasePath, "server.db")
+	require.NoError(t, os.WriteFile(beside, []byte("database"), 0o600))
+	// The second is the form an earlier version stored.
+	for _, key := range []string{SimplifiDocumentKey("x/../server.db"), "simplifi-import:x/../server.db"} {
+		_, err := storage.Download(context.Background(), key)
+		require.ErrorIs(t, err, ErrFileNotFound)
+		require.NoError(t, storage.Delete(context.Background(), key))
+		_, err = storage.Upload(context.Background(), key, []byte("x"), "text/plain")
+		require.ErrorIs(t, err, ErrDocumentKey)
+	}
+	require.FileExists(t, beside)
 }
 
 func TestLocalFilesAreStreamedThroughTheAPIRatherThanLinkedTo(t *testing.T) {
-	store := newLocalStorage(t)
-	require.Equal(t, "local", store.Name())
-	require.Empty(t, store.URL("a.txt"))
+	storage := newLocalStorage(t)
+	require.Equal(t, "local", storage.Name())
+	require.Empty(t, storage.URL("attachments/space/a.txt"))
 }

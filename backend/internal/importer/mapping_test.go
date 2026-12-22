@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/CornHead764/agentifi/backend/internal/domain"
+	"github.com/CornHead764/agentifi/backend/internal/provider"
 	"github.com/CornHead764/agentifi/backend/internal/store"
 )
 
@@ -410,6 +411,10 @@ func TestAnAttachmentRecordsTheDocumentAndWarnsThatNoBlobExists(t *testing.T) {
 	require.Equal(t, 20480, out.Attachments[0].SizeBytes)
 	require.Equal(t, "simplifi-import:d1", out.Attachments[0].StorageKey)
 	requireProblem(t, out.Report.Warnings, "transactionStore", "attachments", "no blob exists behind it")
+}
+
+func TestADocumentIdIsNeverAPath(t *testing.T) {
+	require.Equal(t, "simplifi-import:x%2F..%2Fserver.db", provider.SimplifiDocumentKey("x/../server.db"))
 }
 
 func TestAKnownCategoryIdTheCategoryStoreLacksIsNamed(t *testing.T) {
