@@ -244,8 +244,7 @@ func (v *Valuation) revalue(
 		Mileage:   -1,
 	}
 	if account.HasVehicleMileage {
-		// Aged forward from the last odometer reading.
-		subject.Mileage = domain.ProjectedMileage(
+		subject.Mileage, _ = domain.ProjectedMileage(
 			account.VehicleMileage, account.MileageAsOf,
 			account.MilesPerYear, account.HasMilesPerYear, today)
 		result.MileageUsed, result.HasMileage = subject.Mileage, true
@@ -265,6 +264,14 @@ func (v *Valuation) revalue(
 	result.Estimate, result.HasEstimate = quote.Value, true
 	priced := quote.Priced
 	result.Priced = &priced
+
+	// The lookup drives a browser for up to minutes, and the whole row is
+	// written below: read it again, or an odometer reading that arrived
+	// meanwhile is lost.
+	account, err = v.store.GetAccount(ctx, spaceID, account.ID)
+	if err != nil {
+		return result, err
+	}
 
 	postings, err := v.store.LoadPostings(ctx, spaceID,
 		store.TransactionQuery{AccountIDs: []uuid.UUID{account.ID}})

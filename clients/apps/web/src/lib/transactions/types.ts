@@ -339,6 +339,8 @@ export interface Account {
   vehicle_vin: string | null
   vehicle_mileage: number | null
   vehicle_mileage_as_of: IsoDate | null
+  /** Today's odometer estimated from an old reading; null while the reading stands. */
+  vehicle_mileage_estimate: number | null
   vehicle_miles_per_year: number | null
   valuation_source: string | null
   valued_at: string | null

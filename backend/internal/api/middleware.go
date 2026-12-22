@@ -181,7 +181,7 @@ func secureCookie(env *Env, r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
-	if trustedProxy(r.RemoteAddr, env.Cfg.TrustedProxies) {
+	if addressIn(r.RemoteAddr, env.Cfg.TrustedProxies) {
 		scheme, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
 		if strings.TrimSpace(scheme) == "https" {
 			return true
@@ -200,10 +200,12 @@ func secureCookie(env *Env, r *http.Request) bool {
 	}
 }
 
-func trustedProxy(remoteAddr string, prefixes []string) bool {
-	host, _, err := net.SplitHostPort(remoteAddr)
+// addressIn reports whether an address, with or without a port, is in any of
+// the CIDRs.
+func addressIn(address string, prefixes []string) bool {
+	host, _, err := net.SplitHostPort(address)
 	if err != nil {
-		host = remoteAddr
+		host = address
 	}
 	addr := net.ParseIP(host)
 	if addr == nil {
@@ -216,6 +218,34 @@ func trustedProxy(remoteAddr string, prefixes []string) bool {
 		}
 	}
 	return false
+}
+
+// proxyHeaders are what a reverse proxy adds to a request it passes on.
+var proxyHeaders = []string{
+	"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "True-Client-Ip", "Via",
+}
+
+// fromLocalNetwork reports whether the request came from one of the odometer
+// feed's networks without crossing a proxy that also serves the internet.
+//
+// Such a proxy names the client in X-Forwarded-For, and its own address is
+// private, so any trace of a proxy other than the one trusted hop refuses the
+// request: a second address in the list, or a forwarding header from a peer
+// that is not a trusted proxy.
+func fromLocalNetwork(r *http.Request, cfg *config.Config) bool {
+	if r.Header.Get("Forwarded") != "" || r.Header.Get("Cf-Connecting-Ip") != "" {
+		return false
+	}
+	if !addressIn(r.RemoteAddr, cfg.TrustedProxies) {
+		for _, name := range proxyHeaders {
+			if len(r.Header.Values(name)) > 0 {
+				return false
+			}
+		}
+		return addressIn(r.RemoteAddr, cfg.OdometerFeedNetworks)
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	return len(hops) == 1 && addressIn(strings.TrimSpace(hops[0]), cfg.OdometerFeedNetworks)
 }
 
 type sessionKey struct{}

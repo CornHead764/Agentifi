@@ -90,6 +90,10 @@ type Config struct {
 	// the proxy in front of the app (e.g. "192.0.2.0/24") when there is one.
 	TrustedProxies []string
 
+	// OdometerFeedNetworks is the CIDRs an odometer reading may be sent from:
+	// the private ranges unless narrowed.
+	OdometerFeedNetworks []string
+
 	// OIDC. `users` keys an identity on (issuer, subject), so repointing the
 	// discovery URL yields new identities rather than colliding with old ones.
 	OIDCEnabled      bool
@@ -269,6 +273,9 @@ func Resolve(stored map[string]string) (*Config, map[string]Resolved, error) {
 	return cfg, resolved, nil
 }
 
+// PrivateNetworks is every loopback and private range, IPv4 and IPv6.
+const PrivateNetworks = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
+
 func (e *envReader) config() *Config {
 	cfg := &Config{
 		DataDir: e.str("DATA_DIR", "./data"),
@@ -293,6 +300,8 @@ func (e *envReader) config() *Config {
 		LoginMaxAttempts:   e.int("LOGIN_MAX_ATTEMPTS", 20),
 		LoginAttemptWindow: e.seconds("LOGIN_ATTEMPT_WINDOW_SECONDS", 300),
 		TrustedProxies:     e.list("TRUSTED_PROXY_CIDRS", "", ","),
+
+		OdometerFeedNetworks: e.list("ODOMETER_FEED_CIDRS", PrivateNetworks, ","),
 
 		OIDCEnabled:             e.bool("OIDC_ENABLED", false),
 		OIDCProviderName:        e.str("OIDC_PROVIDER_NAME", "OIDC"),
@@ -479,6 +488,11 @@ func (c *Config) validate() error {
 	for _, prefix := range c.TrustedProxies {
 		if _, err := netip.ParsePrefix(prefix); err != nil {
 			return fmt.Errorf("config: TRUSTED_PROXY_CIDRS must be CIDRs such as 192.0.2.0/24, got %q", prefix)
+		}
+	}
+	for _, prefix := range c.OdometerFeedNetworks {
+		if _, err := netip.ParsePrefix(prefix); err != nil {
+			return fmt.Errorf("config: ODOMETER_FEED_CIDRS must be CIDRs such as 192.0.2.0/24, got %q", prefix)
 		}
 	}
 	return nil

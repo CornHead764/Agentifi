@@ -62,6 +62,11 @@ column on household tables:
   `last_used_at` (written at most once a minute), `expires_at` (moved forward
   by each write) and `revoked_at`. A token is valid while its row is neither
   revoked nor expired; rows that are either are pruned.
+- `odometer_feeds`: the token one vehicle's odometer readings arrive with,
+  keyed by `account_id` with its `household_id`, since the token is all a feed
+  presents. It holds the token's SHA-256, never the token, with
+  `last_used_at` and the last refused reading (`rejected_value`,
+  `rejected_unit`, as sent; `rejected_reason`; `rejected_at`).
 - `server_settings`, `backup_runs`: the deployment's, not a
   household's. The settings every space shares (keyed by
   `key`, value sealed: the single sign-on provider, and the backups'
@@ -675,7 +680,9 @@ differ, and a null means the account has not been rebuilt yet.
 is secured on (`ON DELETE SET NULL`: selling the house must not delete the
 mortgage). The account API answers the pairing as an `equity` block on the
 asset. `property_address`, `vehicle_vin` and the `vehicle_mileage*` columns
-are what an outside valuation source needs to price a physical asset;
+are what an outside valuation source needs to price a physical asset.
+`vehicle_mileage` is always an exact reading, never an estimate
+([`calculations.md` §3](calculations.md));
 `valuation_source` + `valued_at` name the provider behind the current balance,
 and a manual revaluation clears them.
 

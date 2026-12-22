@@ -63,6 +63,8 @@ var dispatchDeniedRoutes = []string{
 	// Not a credential, but it opens the merchant's site once for every order
 	// still without an invoice, far more than a pull: the person's call.
 	"/merchants/{merchant}/accounts/{id}/backfill",
+	// It mints the token a device sends odometer readings with.
+	"/accounts/{account_id}/odometer-feed",
 	// Not a credential either, but it fills a whole space from a file only the
 	// person has, and nothing short of deleting the space undoes it.
 	"/simplifi-import",

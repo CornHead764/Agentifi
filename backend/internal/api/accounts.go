@@ -37,6 +37,9 @@ func init() {
 		rt.Write(http.MethodPost, "/revalue", revalueAssets)
 		rt.Write(http.MethodPost, "/{account_id}/revalue", revalueAsset)
 		rt.Write(http.MethodPost, "/{account_id}/value-history", importValueHistory)
+		rt.Read(http.MethodGet, "/{account_id}/odometer-feed", readOdometerFeed)
+		rt.Write(http.MethodPost, "/{account_id}/odometer-feed", replaceOdometerFeed)
+		rt.Write(http.MethodDelete, "/{account_id}/odometer-feed", deleteOdometerFeed)
 	}})
 }
 
@@ -93,13 +96,16 @@ type AccountResponse struct {
 
 	// What an outside source needs to price a house or a car. All null on an
 	// account that is not a physical asset.
-	PropertyAddress *string    `json:"property_address"`
-	VehicleVIN      *string    `json:"vehicle_vin"`
-	VehicleMileage  *int       `json:"vehicle_mileage"`
-	MileageAsOf     *Date      `json:"vehicle_mileage_as_of"`
-	MilesPerYear    *int       `json:"vehicle_miles_per_year"`
-	ValuationSource *string    `json:"valuation_source"`
-	ValuedAt        *time.Time `json:"valued_at"`
+	PropertyAddress *string `json:"property_address"`
+	VehicleVIN      *string `json:"vehicle_vin"`
+	VehicleMileage  *int    `json:"vehicle_mileage"`
+	MileageAsOf     *Date   `json:"vehicle_mileage_as_of"`
+	// EstimatedMileage is today's odometer estimated from a reading that is no
+	// longer recent; null while the reading stands as read.
+	EstimatedMileage *int       `json:"vehicle_mileage_estimate"`
+	MilesPerYear     *int       `json:"vehicle_miles_per_year"`
+	ValuationSource  *string    `json:"valuation_source"`
+	ValuedAt         *time.Time `json:"valued_at"`
 
 	// SecuredByAccountID is the asset this loan is secured on. Null on a
 	// non-loan or an unpaired loan. The other side is the asset's `equity`
@@ -442,7 +448,7 @@ func listAccounts(env *Env, w http.ResponseWriter, r *http.Request, sp auth.Spac
 			return err
 		}
 		out = append(out, AccountWithBalances{
-			AccountResponse: accountResponse(account, reserves[account.ID]),
+			AccountResponse: accountResponse(account, reserves[account.ID], domain.DateOf(env.now())),
 			Balances:        balances,
 			History:         historyStartFor(account, byAccount[account.ID]),
 			HiddenSmallBalance: domain.HiddenForSmallBalance(balances.Balance,
@@ -765,7 +771,7 @@ func writeAccount(env *Env, w http.ResponseWriter, r *http.Request, sp auth.Spac
 	if err != nil {
 		return err
 	}
-	out, err := withStatementSource(r, env, sp, accountResponse(account, reserves[account.ID]))
+	out, err := withStatementSource(r, env, sp, accountResponse(account, reserves[account.ID], domain.DateOf(env.now())))
 	if err != nil {
 		return err
 	}
@@ -878,8 +884,8 @@ func balancesFor(
 }
 
 // accountResponse renders one account. `reserved` comes from goalReserves, not
-// the stored goal_balance column.
-func accountResponse(a store.Account, reserved domain.Money) AccountResponse {
+// the stored goal_balance column. today dates the odometer estimate.
+func accountResponse(a store.Account, reserved domain.Money, today domain.Date) AccountResponse {
 	out := AccountResponse{
 		ID:                       a.ID,
 		Name:                     a.Name,
@@ -934,6 +940,11 @@ func accountResponse(a store.Account, reserved domain.Money) AccountResponse {
 		DefaultRegisterTab:       store.NullText(a.DefaultRegisterTab),
 	}
 	out.statementBillID = a.StatementBillID
+	if a.HasVehicleMileage {
+		miles, estimated := domain.ProjectedMileage(
+			a.VehicleMileage, a.MileageAsOf, a.MilesPerYear, a.HasMilesPerYear, today)
+		out.EstimatedMileage = store.PtrIf(miles, estimated)
+	}
 	return out
 }
 

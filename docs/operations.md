@@ -707,6 +707,54 @@ Sign-in and both features work once the app is served over HTTPS with a hostname
 changes: `FRONTEND_URL`, and for passkeys possibly `WEBAUTHN_RP_ID` and
 `WEBAUTHN_ORIGIN` (empty follows the browser's origin).
 
+## Odometer feed
+
+Something on your network that knows a car's exact reading, such as Home
+Assistant, can send it. Create the car's token in its account settings under
+**Odometer feed**, or from the shell:
+
+```sh
+docker compose exec agentifi /agentifi vehicle list
+docker compose exec agentifi /agentifi vehicle feed-token --name "Car 1"
+```
+
+The token is shown once, sets that one odometer and can do nothing else.
+Creating another ends the last. Send each reading with it:
+
+```sh
+curl -X POST https://money.example.com/api/odometer \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"value": 50000, "unit": "km"}'
+```
+
+`unit` is `km` or `mi`. `value` is a number, or the same digits as a string.
+
+| Status | |
+| --- | --- |
+| 200 | recorded, or already on record; the body is the reading in whole miles and its date |
+| 401 | the token is missing, wrong or replaced |
+| 403 | the request did not come from the local network |
+| 409 | the reading is below the last exact one |
+| 422 | the value is missing, null, zero, negative or not a number, the unit is not `km` or `mi`, or the reading is more than 1,000 miles a day above the last exact one |
+
+A 409 or 422 changes nothing. Its body has the cause as one sentence in
+`reason`, for a notification, and the account's settings show the last refused
+reading. If the reading on record is the wrong one, correct it there: a feed
+cannot lower it.
+
+Send the reading again daily even when it has not changed: each one confirms
+it, and an odometer not heard from for 30 days is estimated from the miles a
+year instead.
+
+The endpoint is for the local network only. It refuses a client outside
+`ODOMETER_FEED_CIDRS`, and any request that crossed a proxy other than one in
+`TRUSTED_PROXY_CIDRS`. A proxy in front of the app must be listed there and
+must send `X-Forwarded-For`; one that adds no header at all cannot be told
+from a device. When the same proxy serves the internet and your
+network, or a proxy in front passes on no `X-Forwarded-For`, a private address
+may be the proxy's own: narrow `ODOMETER_FEED_CIDRS` to the device, and refuse
+`/api/odometer` at the public proxy as well.
+
 ## Other settings
 
 [`configuration.md`](configuration.md) lists every setting, and most that are

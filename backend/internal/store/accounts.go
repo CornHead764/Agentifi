@@ -282,6 +282,19 @@ func (s *Store) UpdateAccount(ctx context.Context, spaceID SpaceID, a *Account) 
 	return err
 }
 
+// SetVehicleMileage records an odometer reading and touches nothing else.
+func (s *Store) SetVehicleMileage(
+	ctx context.Context, spaceID SpaceID, id uuid.UUID, miles int, on domain.Date,
+) error {
+	db, err := s.householdDB(ctx, spaceID)
+	if err != nil {
+		return err
+	}
+	return sqliteExecOne(ctx, db.Write(), "store: set vehicle mileage", `
+		UPDATE accounts SET vehicle_mileage = ?, vehicle_mileage_as_of = ?, updated_at = ?
+		WHERE id = ?`, miles, NullDate(on), db.Now(), id)
+}
+
 const accountWriteColumns = `connection_id, institution_id, external_id, name, description, notes,
 	kind, type, usage_type, currency, masked_number, logo_url, sort_order, provider_balance,
 	provider_balance_at, opening_balance, opening_balance_on, goal_balance, pending_holds,

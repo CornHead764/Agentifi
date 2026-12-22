@@ -137,6 +137,11 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		w = factsWriter{ResponseWriter: w, facts: map[string]any{"has_failure_screenshot": true}}
 	}
 
+	var refused *refusedReading
+	if errors.As(err, &refused) {
+		w = factsWriter{ResponseWriter: w, facts: map[string]any{"reason": refused.reason}}
+	}
+
 	switch {
 	// The caller went away, which the register does on every click. Keyed on
 	// the request's context rather than the error, because cancellation
@@ -184,6 +189,9 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, service.ErrInvalidFilter):
 		writeDetail(w, http.StatusConflict, err.Error())
 
+	case errors.Is(err, service.ErrNotAVehicle):
+		writeDetail(w, http.StatusConflict, "That account is not a vehicle")
+
 	case errors.As(err, &remote):
 		writeDetail(w, http.StatusBadGateway, remote.Message)
 	case errors.Is(err, service.ErrValuationNeedsCamoufox):
@@ -204,6 +212,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		})
 	case errors.Is(err, errOIDCRefused):
 		writeDetail(w, http.StatusForbidden, "OIDC login is not available for this account")
+	case errors.Is(err, errNotLocalNetwork):
+		writeDetail(w, http.StatusForbidden, "This is only answered on the local network")
 	case errors.Is(err, errNotAdministrator):
 		writeDetail(w, http.StatusForbidden, "This is for the server's administrator")
 

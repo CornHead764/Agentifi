@@ -22,6 +22,8 @@ type fixedValuer struct {
 	estimate string
 	priced   provider.PricedAs
 	lookups  int
+	// during runs while the lookup is in flight.
+	during func()
 }
 
 func (f *fixedValuer) Name() string         { return "test-valuer" }
@@ -29,6 +31,9 @@ func (f *fixedValuer) AssetTypes() []string { return []string{"vehicle"} }
 func (f *fixedValuer) IsConfigured() bool   { return true }
 func (f *fixedValuer) Estimate(context.Context, provider.ValuationSubject) (*provider.ValuationQuote, error) {
 	f.lookups++
+	if f.during != nil {
+		f.during()
+	}
 	return &provider.ValuationQuote{
 		Value: domain.MustFromString(f.estimate), Currency: "USD", Priced: f.priced,
 	}, nil
@@ -53,6 +58,25 @@ func TestARevaluationSaysWhatTheSourcePriced(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, result.HasAdjust)
 	require.NotNil(t, result.Priced, "an estimate that changes nothing still says what it priced")
+}
+
+func TestAReadingDuringALookupIsKept(t *testing.T) {
+	ctx := t.Context()
+	spaceID := newSpace(t)
+	account := importedVehicle(t, spaceID)
+	day := domain.NewDate(2026, time.April, 10)
+
+	valuer := &fixedValuer{estimate: "17500.00", during: func() {
+		require.NoError(t, NewOdometer(db(t)).Record(ctx, spaceID, account.ID, 41000, day))
+	}}
+	valuation := NewValuation(db(t), map[string]provider.AssetValuationProvider{"vehicle": valuer})
+	_, err := valuation.Revalue(ctx, spaceID, account.ID)
+	require.NoError(t, err)
+
+	stored, err := db(t).GetAccount(ctx, spaceID, account.ID)
+	require.NoError(t, err)
+	require.Equal(t, 41000, stored.VehicleMileage)
+	require.Equal(t, "17500.00", stored.ProviderBalance.String())
 }
 
 // importedVehicle is an asset as the Simplifi import leaves it: a provider

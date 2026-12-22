@@ -25,9 +25,10 @@ import (
 // There is deliberately no way to register a ledger route that resolves
 // neither, because a route with no tenant serves some other household's rows.
 //
-// The two exceptions are named lists in this file: identity routes, which must
-// work before a tenant exists, and Superuser routes, which answer about every
-// household on the install at once.
+// The three exceptions are named lists in this file: identity routes, which must
+// work before a tenant exists, Superuser routes, which answer about every
+// household on the install at once, and Feed routes, whose token names the one
+// vehicle it may write to.
 //
 // A handler returns error rather than writing a failure status; errors.go maps
 // every refusal.
@@ -37,6 +38,9 @@ type SpaceHandler func(env *Env, w http.ResponseWriter, r *http.Request, sp auth
 
 // UserHandler serves a request that has a caller but no tenant. Identity only.
 type UserHandler func(env *Env, w http.ResponseWriter, r *http.Request, user store.User) error
+
+// FeedHandler serves a device on the local network whose token named a vehicle.
+type FeedHandler func(env *Env, w http.ResponseWriter, r *http.Request, feed store.OdometerFeed) error
 
 // PublicHandler serves a request with neither. Identity only.
 type PublicHandler func(env *Env, w http.ResponseWriter, r *http.Request) error
@@ -51,6 +55,7 @@ const (
 	kindUser
 	kindPublic
 	kindSuperuser
+	kindFeed
 )
 
 func (k kind) String() string {
@@ -63,6 +68,8 @@ func (k kind) String() string {
 		return "user"
 	case kindSuperuser:
 		return "superuser"
+	case kindFeed:
+		return "feed"
 	default:
 		return "public"
 	}
@@ -77,6 +84,7 @@ type Route struct {
 	space   SpaceHandler
 	user    UserHandler
 	public  PublicHandler
+	feed    FeedHandler
 }
 
 // IsRead reports whether this route is a tenant-scoped read.
@@ -98,6 +106,7 @@ const (
 	modeTenant mode = iota
 	modeIdentity
 	modeAdmin
+	modeFeed
 )
 
 // Routes collects one resource's endpoints.
@@ -145,6 +154,17 @@ func (rt *Routes) Superuser(method, pattern string, h UserHandler) {
 	rt.add(Route{Method: method, Pattern: pattern, kind: kindSuperuser, user: h})
 }
 
+// Feed mounts a route a device writes to with a feed token. Requests from off
+// the local network and requests with no live token are refused here, in that
+// order, so nobody outside can test a token.
+func (rt *Routes) Feed(method, pattern string, h FeedHandler) {
+	if rt.mode != modeFeed {
+		panic(fmt.Sprintf("api: %s %s%s may not be a feed route; only the resources in "+
+			"feedPrefixes take a feed token", method, rt.prefix, pattern))
+	}
+	rt.add(Route{Method: method, Pattern: pattern, kind: kindFeed, feed: h})
+}
+
 func (rt *Routes) requireIdentity(method, pattern string) {
 	if rt.mode != modeIdentity {
 		panic(fmt.Sprintf(
@@ -155,7 +175,11 @@ func (rt *Routes) requireIdentity(method, pattern string) {
 
 // refuseSpace keeps the administration resource off Read and Write: a resolved
 // space would silently be whichever the administrator happened to be viewing.
+// A feed's token is not a person, so it has no space to resolve either.
 func (rt *Routes) refuseSpace(method, pattern string) {
+	if rt.mode == modeFeed {
+		panic(fmt.Sprintf("api: %s %s%s takes a feed token; use Feed", method, rt.prefix, pattern))
+	}
 	if rt.mode == modeAdmin {
 		panic(fmt.Sprintf(
 			"api: %s %s%s administers the server and has no space to resolve; use Superuser",
@@ -191,6 +215,10 @@ var identityPrefixes = map[string]bool{"/auth": true, "/spaces": true}
 // between them and an ordinary caller is store.User.IsSuperuser.
 var adminPrefixes = map[string]bool{"/admin": true, "/admin/backups": true, "/admin/server": true}
 
+// feedPrefixes is the closed list of resources a device writes to with a feed
+// token, from the local network only.
+var feedPrefixes = map[string]bool{"/odometer": true}
+
 var registry = map[string]resource{}
 
 // Register adds a tenant-scoped resource. Call it from an init function.
@@ -205,15 +233,21 @@ func RegisterIdentity(res Resource) { register(res, modeIdentity) }
 // prefixes in adminPrefixes are accepted.
 func RegisterAdmin(res Resource) { register(res, modeAdmin) }
 
+// RegisterFeed adds a resource whose routes take a feed token. Only the
+// prefixes in feedPrefixes are accepted.
+func RegisterFeed(res Resource) { register(res, modeFeed) }
+
 func register(res Resource, m mode) {
-	reserved := identityPrefixes[res.Prefix] || adminPrefixes[res.Prefix]
+	reserved := identityPrefixes[res.Prefix] || adminPrefixes[res.Prefix] || feedPrefixes[res.Prefix]
 	switch {
 	case m == modeIdentity && !identityPrefixes[res.Prefix]:
 		panic(fmt.Sprintf("api: %q is not an identity resource; use Register", res.Prefix))
 	case m == modeAdmin && !adminPrefixes[res.Prefix]:
 		panic(fmt.Sprintf("api: %q is not an administration resource; use Register", res.Prefix))
+	case m == modeFeed && !feedPrefixes[res.Prefix]:
+		panic(fmt.Sprintf("api: %q is not a feed resource; use Register", res.Prefix))
 	case m == modeTenant && reserved:
-		panic(fmt.Sprintf("api: %q is reserved for RegisterIdentity or RegisterAdmin", res.Prefix))
+		panic(fmt.Sprintf("api: %q is reserved for RegisterIdentity, RegisterAdmin or RegisterFeed", res.Prefix))
 	}
 	if _, taken := registry[res.Prefix]; taken {
 		panic(fmt.Sprintf("api: %q is registered twice", res.Prefix))
@@ -276,6 +310,16 @@ func (e *Env) adapt(route Route) http.HandlerFunc {
 func (e *Env) serve(route Route, w http.ResponseWriter, r *http.Request) error {
 	if route.kind == kindPublic {
 		return route.public(e, w, r)
+	}
+	if route.kind == kindFeed {
+		if !fromLocalNetwork(r, e.Cfg) {
+			return errNotLocalNetwork
+		}
+		feed, err := e.presentedFeed(r)
+		if err != nil {
+			return err
+		}
+		return route.feed(e, w, r, feed)
 	}
 
 	user, session, err := e.currentUser(r)

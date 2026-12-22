@@ -423,6 +423,51 @@ export function useCreateAccount() {
   )
 }
 
+// ----- odometer feed ---------------------------------------------------------
+
+/** Whether a vehicle has a feed token, and when it last sent something. */
+export interface OdometerFeed {
+  active: boolean
+  created_at: string | null
+  last_used_at: string | null
+  rejected: RejectedReading | null
+}
+
+/** The last reading refused, its value and unit as sent; either may be empty. */
+export interface RejectedReading {
+  value: string
+  unit: string
+  reason: string
+  at: string
+}
+
+export const odometerFeedKey = (id: Uuid) => ['accounts', id, 'odometer-feed'] as const
+
+export function useOdometerFeed(id: Uuid) {
+  return useQuery({
+    queryKey: odometerFeedKey(id),
+    queryFn: ({ signal }) =>
+      api.get<OdometerFeed>(`/accounts/${id}/odometer-feed`, undefined, signal),
+  })
+}
+
+/** The answer holds the token, once; the one before it stops working. */
+export function useReplaceOdometerFeed(id: Uuid) {
+  return useInvalidatingMutation(
+    () => api.post<{ token: string }>(`/accounts/${id}/odometer-feed`),
+    [odometerFeedKey(id)],
+    { failure: 'Could not create that token' },
+  )
+}
+
+export function useDeleteOdometerFeed(id: Uuid) {
+  return useInvalidatingMutation(
+    () => api.delete<void>(`/accounts/${id}/odometer-feed`),
+    [odometerFeedKey(id)],
+    { failure: 'Could not remove that token' },
+  )
+}
+
 // ----- valuation -------------------------------------------------------------
 
 export interface ValuationResult {

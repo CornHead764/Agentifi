@@ -68,6 +68,22 @@ func TestTheCostcoLookupNeedsAStore(t *testing.T) {
 // TestDefaultSecretIsRefused: a production instance signing tokens with the
 // documented default would accept tokens minted by anyone who has read the
 // documentation.
+func TestOdometerFeedNetworksAreCIDRs(t *testing.T) {
+	t.Setenv("SECRET_KEY", "a-long-enough-secret-for-this-test")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Contains(t, cfg.OdometerFeedNetworks, "10.0.0.0/8")
+
+	t.Setenv("ODOMETER_FEED_CIDRS", "")
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.Empty(t, cfg.OdometerFeedNetworks, "set to nothing refuses every address")
+
+	t.Setenv("ODOMETER_FEED_CIDRS", "192.0.2.7")
+	_, err = Load()
+	require.ErrorContains(t, err, "ODOMETER_FEED_CIDRS")
+}
+
 func TestDefaultSecretIsRefused(t *testing.T) {
 	t.Chdir(t.TempDir())
 

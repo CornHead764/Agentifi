@@ -114,7 +114,8 @@ func TestAnAccountOwingAPasswordChangeCanReachNothingElse(t *testing.T) {
 	c.as(user).inSpace(space.ID)
 
 	for _, route := range RegisteredRoutes() {
-		if route.kind == kindPublic || passwordChangeExempt(route) {
+		// A feed's token is not an account's.
+		if route.kind == kindPublic || route.kind == kindFeed || passwordChangeExempt(route) {
 			continue
 		}
 		if hasPathParameter(route) {

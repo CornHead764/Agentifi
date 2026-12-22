@@ -3,6 +3,7 @@ package seed
 import (
 	"context"
 	"fmt"
+	"github.com/CornHead764/agentifi/backend/internal/auth"
 	"github.com/CornHead764/agentifi/backend/internal/domain"
 	"github.com/CornHead764/agentifi/backend/internal/provider"
 	"github.com/CornHead764/agentifi/backend/internal/service"
@@ -56,6 +57,11 @@ func seedCore(ctx context.Context, h *household) error {
 		}
 		if err := st.CreateAccount(ctx, sid, &a); err != nil {
 			return err
+		}
+		if kind == domain.KindAsset {
+			if err := st.ReplaceOdometerFeed(ctx, sid, a.ID, auth.HashToken("seed-not-a-real-feed-"+sid.String())); err != nil {
+				return err
+			}
 		}
 		h.accounts = append(h.accounts, a)
 	}

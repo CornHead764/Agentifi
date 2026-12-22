@@ -6,21 +6,6 @@ import "sort"
 // arriving and the ledger moving. A revaluation is not spending; it is written
 // as SourceBalanceAdjustment (see Source.IsCashFlow).
 
-// ProjectedMileage ages an odometer reading forward to a date, linearly, since
-// the estimate is most sensitive to mileage. Never backwards: a reading dated
-// after the target is returned unchanged. A milesPerYear of zero is real (a
-// car in storage), hence the flag rather than a sentinel.
-func ProjectedMileage(reading int, readOn Date, milesPerYear int, hasRate bool, on Date) int {
-	if !hasRate || readOn.IsZero() || on.Before(readOn) {
-		return reading
-	}
-	days := DaysBetween(readOn, on)
-	if days <= 0 {
-		return reading
-	}
-	return reading + milesPerYear*days/365
-}
-
 // RevaluationAmount is the adjustment from what the ledger says an asset is
 // worth to what the estimate says. False when they agree, so no zero rows are
 // written.

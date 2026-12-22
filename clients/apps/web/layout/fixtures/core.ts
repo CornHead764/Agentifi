@@ -89,6 +89,7 @@ function account(seed: AccountSeed) {
     vehicle_vin: null,
     vehicle_mileage: null,
     vehicle_mileage_as_of: null,
+    vehicle_mileage_estimate: null,
     vehicle_miles_per_year: null,
     valuation_source: null,
     valued_at: null,

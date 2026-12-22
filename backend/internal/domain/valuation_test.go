@@ -9,28 +9,6 @@ import (
 
 var valToday = NewDate(2026, time.August, 21)
 
-func TestMileageIsProjectedForwardFromTheLastReading(t *testing.T) {
-	readOn := NewDate(2025, time.August, 21)
-	// A year at 12,000 a year, so the reading is a year older than it looks.
-	require.Equal(t, 42_000, ProjectedMileage(30_000, readOn, 12_000, true, valToday))
-}
-
-func TestAMileageWithNoAnnualRateIsSentAsRead(t *testing.T) {
-	readOn := NewDate(2024, time.January, 1)
-	// No rate is not a rate of zero (a car in storage).
-	require.Equal(t, 30_000, ProjectedMileage(30_000, readOn, 0, false, valToday))
-	require.Equal(t, 30_000, ProjectedMileage(30_000, readOn, 0, true, valToday))
-}
-
-func TestAnOdometerIsNeverProjectedBackwards(t *testing.T) {
-	readOn := NewDate(2027, time.January, 1)
-	require.Equal(t, 30_000, ProjectedMileage(30_000, readOn, 12_000, true, valToday))
-}
-
-func TestAnUndatedReadingIsNotAged(t *testing.T) {
-	require.Equal(t, 30_000, ProjectedMileage(30_000, Date{}, 12_000, true, valToday))
-}
-
 func TestARevaluationIsTheDifferenceAndNothingElse(t *testing.T) {
 	delta, moved := RevaluationAmount(MustFromString("24000.00"), MustFromString("21500.00"))
 	require.True(t, moved)

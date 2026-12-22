@@ -7,7 +7,7 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await import('@/test/dialogStub')).dialogStub,
 }))
 
-import { VALUATION_SOURCES_KEY } from '@/lib/clients/connections'
+import { odometerFeedKey, VALUATION_SOURCES_KEY, type RejectedReading } from '@/lib/clients/connections'
 import { formatDate } from '@agentifi/core/format'
 import type { AccountWithBalances } from '@/lib/transactions/types'
 import { account } from '@/test/builders'
@@ -41,6 +41,62 @@ describe('AccountDetailsDialog valuation', () => {
     const html = render(['real_estate'])
     expect(html).not.toContain('Camoufox browser')
     expect(html).toContain('Get an estimate')
+  })
+})
+
+describe('AccountDetailsDialog odometer', () => {
+  const CAR = account({ id: 'car-1', name: 'Red Hatchback', kind: 'asset', type: 'vehicle' })
+  const car = (
+    patch: Partial<AccountWithBalances>,
+    last_used_at: string | null | undefined,
+    rejected: RejectedReading | null = null,
+  ) =>
+    renderScreen(
+      <AccountDetailsDialog account={{ ...CAR, ...patch }} open onOpenChange={() => {}} />,
+      {
+        seed: [
+          [VALUATION_SOURCES_KEY, { asset_types: ['vehicle'], configured: ['vehicle'] }],
+          [
+            odometerFeedKey('car-1'),
+            {
+              active: last_used_at !== undefined,
+              created_at: null,
+              last_used_at: last_used_at ?? null,
+              rejected,
+            },
+          ],
+        ],
+      },
+    )
+
+  it('says what an old reading is estimated to be today', () => {
+    const html = car({ vehicle_mileage: 30000, vehicle_mileage_estimate: 34000 }, undefined)
+    expect(html).toContain('value="30000"')
+    expect(html).toContain('Estimated today: 34,000')
+    expect(car({ vehicle_mileage: 30000 }, undefined)).not.toContain('Estimated today')
+  })
+
+  it('offers a feed token, and to replace or remove one it has', () => {
+    const none = car({}, undefined)
+    expect(none).toContain('Create token')
+    expect(none).not.toContain('Replace token')
+    const unheard = car({}, null)
+    expect(unheard).toContain('Nothing received yet.')
+    expect(unheard).toContain('Replace token')
+    expect(car({}, '2026-03-10T12:00:00Z')).toContain('Last heard from')
+  })
+
+  it('says what was last refused and why', () => {
+    const refused = { value: '300000', unit: 'mi', reason: 'too far for a day', at: '2026-03-10T12:00:00Z' }
+    const html = car({}, '2026-03-10T12:00:00Z', refused)
+    expect(html).toContain('Refused 300000 mi on')
+    expect(html).toContain(': too far for a day.')
+    expect(car({}, null, { ...refused, value: '', unit: '' })).toContain('Refused a reading on')
+    expect(car({}, '2026-03-10T12:00:00Z')).not.toContain('Refused')
+  })
+
+  it('offers no feed for a house', () => {
+    expect(render([])).not.toContain('Odometer feed')
   })
 })
 

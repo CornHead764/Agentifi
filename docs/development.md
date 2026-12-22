@@ -70,8 +70,8 @@ func listWidgets(env *Env, w http.ResponseWriter, r *http.Request, sp auth.Space
 - Test it through the HTTP stack against SQLite, like the other `api`
   tests, including that another space's rows are invisible.
 
-Identity routes (`RegisterIdentity`) and superuser routes (`RegisterAdmin`)
-are closed lists; a new resource is tenant-scoped.
+Identity routes (`RegisterIdentity`), superuser routes (`RegisterAdmin`) and
+feed routes (`RegisterFeed`) are closed lists; a new resource is tenant-scoped.
 
 ## Adding a bill provider
 

@@ -132,7 +132,9 @@ Nobody edits a shared router: `RouterFor` mounts whatever the registry holds.
 route. Both hand the handler a resolved `auth.SpaceContext`, and `Write`
 refuses a viewer before the handler runs. The exceptions are named:
 `RegisterIdentity` for `/auth` and `/spaces`, which work before a space is
-chosen, and `RegisterAdmin` for `/admin`, whose routes are superuser-only.
+chosen, `RegisterAdmin` for `/admin`, whose routes are superuser-only, and
+`RegisterFeed` for `/odometer`, whose routes take a token that names one
+vehicle and answer only on the local network.
 `route_contract_test.go` walks the registry and fails on any route that breaks
 these rules, and checks that the mounted router matches the registry.
 
