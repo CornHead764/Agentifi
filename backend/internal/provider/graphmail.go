@@ -202,9 +202,25 @@ func (m *GraphMailbox) token(ctx context.Context) (string, error) {
 // get retries a refusal once with a fresh token; a second is revoked consent
 // and must surface.
 func (m *GraphMailbox) get(ctx context.Context, endpoint string, limit int64, out any) error {
-	accessToken, err := m.token(ctx)
+	response, err := m.ask(ctx, endpoint, func(request *http.Request) (httpx.Response, error) {
+		request.Header.Set("Accept", "application/json")
+		return httpx.Read(m.http(), request, limit)
+	})
 	if err != nil {
 		return err
+	}
+	if !response.OK() {
+		return fmt.Errorf("provider: the mailbox answered %w", response.Err())
+	}
+	return json.Unmarshal(response.Body, out)
+}
+
+func (m *GraphMailbox) ask(
+	ctx context.Context, endpoint string, read func(*http.Request) (httpx.Response, error),
+) (httpx.Response, error) {
+	accessToken, err := m.token(ctx)
+	if err != nil {
+		return httpx.Response{}, err
 	}
 	response, err := httpx.RetryOnceOnAuth(ctx,
 		func(ctx context.Context) (httpx.Response, error) {
@@ -213,8 +229,7 @@ func (m *GraphMailbox) get(ctx context.Context, endpoint string, limit int64, ou
 				return httpx.Response{}, err
 			}
 			request.Header.Set("Authorization", "Bearer "+accessToken)
-			request.Header.Set("Accept", "application/json")
-			return httpx.Read(m.http(), request, limit)
+			return read(request)
 		},
 		func(ctx context.Context) (err error) {
 			m.rotated = ""
@@ -222,12 +237,9 @@ func (m *GraphMailbox) get(ctx context.Context, endpoint string, limit int64, ou
 			return err
 		})
 	if err != nil {
-		return fmt.Errorf("provider: reading the mailbox: %w", err)
+		return response, fmt.Errorf("provider: reading the mailbox: %w", err)
 	}
-	if !response.OK() {
-		return fmt.Errorf("provider: the mailbox answered %w", response.Err())
-	}
-	return json.Unmarshal(response.Body, out)
+	return response, nil
 }
 
 type graphFolderList struct {
@@ -364,6 +376,9 @@ func (m *GraphMailbox) message(
 	} else {
 		message.Text = one.Body.Content
 	}
+	if err := m.checkSender(ctx, one.ID, &message); err != nil {
+		return message, err
+	}
 	if !one.HasAttachments {
 		return message, nil
 	}
@@ -377,6 +392,31 @@ func (m *GraphMailbox) message(
 	}
 	message.Attachments = attachments
 	return message, nil
+}
+
+// checkSender reads the message's own header for what Exchange made of its
+// sender. Graph's list of a message's headers promises no order, and the order
+// is what is trusted, so it is read from the message as it was received. A
+// message that will not be read that way is one nobody vouches for, rather
+// than one that stops the mailbox.
+func (m *GraphMailbox) checkSender(ctx context.Context, id string, message *MailMessage) error {
+	response, err := m.ask(ctx, m.api()+"/users/"+url.PathEscape(m.Address)+"/messages/"+
+		url.PathEscape(id)+"/$value", func(request *http.Request) (httpx.Response, error) {
+		return readMailHead(m.http(), request)
+	})
+	switch {
+	case err != nil:
+		return err
+	case response.Status == http.StatusUnauthorized, response.Status == http.StatusTooManyRequests,
+		response.Status >= http.StatusInternalServerError:
+		return fmt.Errorf("provider: the mailbox answered %w", response.Err())
+	case !response.OK():
+		message.SenderDoubt = "its headers could not be read"
+		return nil
+	}
+	message.SenderVerified, message.SenderDoubt = microsoftSender(
+		parseMailHeaders(response.Body), message.Sender, m.Address)
+	return nil
 }
 
 // Fetch filters by message-id rather than using the delta query, which would

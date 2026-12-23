@@ -49,6 +49,9 @@ type Mailbox struct {
 	Forwarders []string
 	// PrivateHosts are the IMAP servers allowed to be on a private network.
 	PrivateHosts []string
+	// AuthServers names the mail server that vouches for senders behind each
+	// IMAP host, as "host=name"; see provider.MailAuthServer.
+	AuthServers []string
 	// Lookback is how far back a first read goes.
 	Lookback time.Duration
 	// PollEvery is the scheduler's interval, which is also what "due" means.
@@ -287,6 +290,7 @@ func (m *Mailbox) open(connection store.EmailConnection, secret string) (provide
 			Host: connection.Host, Port: connection.Port,
 			Username: textutil.FirstNonBlank(connection.Username, connection.Address),
 			Password: secret, Folder: connection.Folder, PrivateHosts: m.PrivateHosts,
+			AuthServer: provider.MailAuthServer(connection.Host, m.AuthServers),
 		}, nil
 	default:
 		return nil, fmt.Errorf("mailbox: %q is not a kind of mailbox this build reads", connection.Kind)
@@ -301,6 +305,7 @@ type MailPollResult struct {
 	OTPs         int
 	Unrecognised int
 	Proposed     int
+	Held         int
 	Failed       int
 	Error        string
 }
@@ -355,7 +360,7 @@ func (m *Mailbox) Poll(
 		if seen {
 			continue
 		}
-		m.handle(ctx, spaceID, connection, message, &out, false)
+		m.handle(ctx, spaceID, connection, message, &out, reading{})
 		if (index+1)%mailCursorEvery == 0 {
 			if err := m.store.SaveEmailCursor(ctx, spaceID, connectionID, cursor); err != nil {
 				return out, err
@@ -385,11 +390,15 @@ func mailboxCondition(connectionID uuid.UUID) string {
 // because a provider's code mail and bill mail share a sender and a parser
 // would swallow the code; then the household's rules, which deliberately beat
 // the built-in parsers; then the parsers. Anything unclaimed is logged as
-// unrecognised. replace overwrites the row of a message already logged.
+// unrecognised.
+//
+// A rule or a parser that would write something writes it only when the mail's
+// sender is verified; otherwise the message is held for a person (hold).
 func (m *Mailbox) handle(
 	ctx context.Context, spaceID store.SpaceID, connection store.EmailConnection,
-	message provider.MailMessage, out *MailPollResult, replace bool,
+	message provider.MailMessage, out *MailPollResult, how reading,
 ) {
+	replace := how.replace
 	parsed := mailMessage(message)
 	if m.forwardedByTheHousehold(parsed.Sender, connection.Address) {
 		if inner, ok := billmail.UnwrapForward(parsed); ok {
@@ -410,7 +419,10 @@ func (m *Mailbox) handle(
 		return
 	}
 
-	if m.applyRules(ctx, spaceID, connection, parsed, out, replace) {
+	hold := func(would string, row store.BillEmail) bool {
+		return m.hold(ctx, spaceID, connection, message, parsed, would, row, out, how)
+	}
+	if m.applyRules(ctx, spaceID, connection, parsed, out, replace, hold) {
 		return
 	}
 
@@ -420,6 +432,10 @@ func (m *Mailbox) handle(
 			Outcome: store.EmailOutcomeUnrecognised,
 		}, replace)
 		out.Unrecognised++
+		return
+	}
+
+	if hold(claimedBills(claim), store.BillEmail{Biller: claim.Biller}) {
 		return
 	}
 
@@ -807,6 +823,9 @@ func (m *Mailbox) pollDue(ctx context.Context, connection store.EmailConnection)
 // that. The API answers it as a conflict.
 var ErrMailAlreadyRead = errors.New("mailbox: this message has already been acted on")
 
+// ErrMailNotHeld is an acceptance of a message that is not waiting for one.
+var ErrMailNotHeld = errors.New("mailbox: this message is not waiting to be accepted")
+
 var ErrMailGone = errors.New("mailbox: the mailbox no longer holds that message")
 
 // applyRules hands the message to the first of the household's rules, in
@@ -815,6 +834,7 @@ var ErrMailGone = errors.New("mailbox: the mailbox no longer holds that message"
 func (m *Mailbox) applyRules(
 	ctx context.Context, spaceID store.SpaceID, connection store.EmailConnection,
 	message billmail.Message, out *MailPollResult, replace bool,
+	hold func(would string, row store.BillEmail) bool,
 ) bool {
 	rules, err := m.store.ListMailRules(ctx, spaceID)
 	if err != nil {
@@ -824,6 +844,9 @@ func (m *Mailbox) applyRules(
 	for _, rule := range rules {
 		if !rule.Enabled || !rule.Rule().Match(message) {
 			continue
+		}
+		if hold(ruleWould(rule, message), store.BillEmail{RuleID: rule.ID}) {
+			return true
 		}
 		if rule.Action == store.MailRuleBill {
 			filed, err := m.fileRuleBill(ctx, spaceID, rule, message)
@@ -1122,18 +1145,48 @@ func (m *Mailbox) ruleCategory(ctx context.Context, spaceID store.SpaceID, id uu
 func (m *Mailbox) Reread(
 	ctx context.Context, spaceID store.SpaceID, connectionID, billEmailID uuid.UUID,
 ) (store.BillEmail, error) {
-	row, err := m.store.GetBillEmail(ctx, spaceID, billEmailID)
+	row, err := m.loggedOn(ctx, spaceID, connectionID, billEmailID)
 	if err != nil {
 		return store.BillEmail{}, err
-	}
-	if row.ConnectionID != connectionID {
-		return store.BillEmail{}, store.ErrNotFound
 	}
 	switch row.Outcome {
 	case store.EmailOutcomeBill, store.EmailOutcomeRule, store.EmailOutcomeOTP:
 		return store.BillEmail{}, ErrMailAlreadyRead
 	}
+	return m.readAgain(ctx, spaceID, row, reading{replace: true})
+}
 
+// Accept files what a held message said it would, on a person's word for its
+// sender. The mail is fetched again, so what is filed is checked against what
+// the person was shown: a message that now says anything else stays held, with
+// its new note.
+func (m *Mailbox) Accept(
+	ctx context.Context, spaceID store.SpaceID, connectionID, billEmailID uuid.UUID,
+) (store.BillEmail, error) {
+	row, err := m.loggedOn(ctx, spaceID, connectionID, billEmailID)
+	if err != nil {
+		return store.BillEmail{}, err
+	}
+	if row.Outcome != store.EmailOutcomeHeld {
+		return store.BillEmail{}, ErrMailNotHeld
+	}
+	return m.readAgain(ctx, spaceID, row, reading{replace: true, accepted: row.Note})
+}
+
+func (m *Mailbox) loggedOn(
+	ctx context.Context, spaceID store.SpaceID, connectionID, billEmailID uuid.UUID,
+) (store.BillEmail, error) {
+	row, err := m.store.GetBillEmail(ctx, spaceID, billEmailID)
+	if err == nil && row.ConnectionID != connectionID {
+		return store.BillEmail{}, store.ErrNotFound
+	}
+	return row, err
+}
+
+func (m *Mailbox) readAgain(
+	ctx context.Context, spaceID store.SpaceID, row store.BillEmail, how reading,
+) (store.BillEmail, error) {
+	connectionID := row.ConnectionID
 	connection, err := m.store.GetEmailConnection(ctx, spaceID, connectionID)
 	if err != nil {
 		return store.BillEmail{}, err
@@ -1155,8 +1208,14 @@ func (m *Mailbox) Reread(
 	}
 
 	var out MailPollResult
-	m.handle(ctx, spaceID, connection, message, &out, true)
-	return m.store.GetBillEmail(ctx, spaceID, billEmailID)
+	m.handle(ctx, spaceID, connection, message, &out, how)
+	now, err := m.store.GetBillEmail(ctx, spaceID, row.ID)
+	if err == nil && row.Outcome == store.EmailOutcomeHeld && now.Outcome != row.Outcome && m.Alerts != nil {
+		if err := m.Alerts.ResolveCondition(ctx, spaceID, heldCondition(row.MessageID)); err != nil {
+			m.log().Error("mailbox: withdrawing a held-mail alert", "error", err)
+		}
+	}
+	return now, err
 }
 
 type TryResult struct {

@@ -11,6 +11,7 @@ import {
   listRecentMail,
   listMailRules,
   pollMailbox,
+  acceptMailboxMessage,
   rereadMailboxMessage,
   signInMailboxWithPassword,
   startMailboxDeviceSignIn,
@@ -97,6 +98,7 @@ describe('the mailbox resource', () => {
       otps: 0,
       unrecognised: 0,
       proposed: 0,
+      held: 0,
       failed: 0,
       error: '',
     })
@@ -352,6 +354,18 @@ describe('mail rules', () => {
 
     expect(calledWith(fetcher)).toMatchObject({
       url: '/api/email/connections/mbx1/messages/msg-1/reread',
+      method: 'POST',
+    })
+  })
+
+  it('accepts one held message by the log row\u2019s own id', async () => {
+    const fetcher = respond({ id: 'msg-1', outcome: 'bill' })
+    vi.stubGlobal('fetch', fetcher)
+
+    await acceptMailboxMessage('mbx1', 'msg-1')
+
+    expect(calledWith(fetcher)).toMatchObject({
+      url: '/api/email/connections/mbx1/messages/msg-1/accept',
       method: 'POST',
     })
   })

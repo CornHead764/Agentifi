@@ -54,7 +54,7 @@ func (a assistantTools) listMail(ctx context.Context, arguments map[string]any) 
 		From       string `json:"from"`
 		Subject    string `json:"subject"`
 		ReceivedAt string `json:"received_at"`
-		// Outcome is what the app did with it: bill, rule, otp, proposed,
+		// Outcome is what the app did with it: bill, rule, otp, proposed, held,
 		// unrecognised or failed.
 		Outcome string `json:"outcome"`
 		Note    string `json:"note,omitempty"`

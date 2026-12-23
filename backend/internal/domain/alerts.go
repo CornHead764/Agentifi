@@ -36,6 +36,8 @@ const (
 	AlertLargeDeposit          AlertType = "large_deposit"
 	AlertLargeTransaction      AlertType = "large_transaction"
 	AlertLowBankBalance        AlertType = "low_bank_balance"
+	// AlertMailHeld: a mailed bill waits for a person, its sender unverified.
+	AlertMailHeld AlertType = "mail_held"
 	// AlertMerchantPullFailed: a merchant's order pull got in but could not
 	// finish, which a sign-in does not fix.
 	AlertMerchantPullFailed    AlertType = "merchant_pull_failed"
@@ -283,6 +285,14 @@ var AlertCatalog = []AlertDefinition{
 		Trigger:   "The watched mailbox could not be read",
 		Threshold: ThresholdNone,
 		Channels:  allChannels, DefaultOn: []AlertChannel{ChannelInApp, ChannelPush},
+		Evaluated: true,
+	},
+	{
+		// Raised by the mailbox reader.
+		Type: AlertMailHeld, Label: "Emailed bill waiting for you", Group: GroupBills,
+		Trigger:   "Mail that would file a bill or a transaction came from a sender nobody verified",
+		Threshold: ThresholdNone,
+		Channels:  allChannels, DefaultOn: []AlertChannel{ChannelInApp},
 		Evaluated: true,
 	},
 	{

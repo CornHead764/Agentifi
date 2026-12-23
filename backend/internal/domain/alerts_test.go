@@ -8,11 +8,11 @@ import (
 	"github.com/CornHead764/agentifi/backend/internal/domain"
 )
 
-func TestTheCatalogIsTheThirtyAlertsTheProductShips(t *testing.T) {
+func TestTheCatalogIsEveryAlertTheProductShips(t *testing.T) {
 	// Counted: an alert dropped in an edit can never be switched on again.
-	// Twenty-two come from Simplifi; stale pending, six connector
+	// Twenty-two come from Simplifi; stale pending, eight connector
 	// alerts and the backup alert are ours.
-	require.Len(t, domain.AlertCatalog, 31)
+	require.Len(t, domain.AlertCatalog, 32)
 
 	seen := map[domain.AlertType]bool{}
 	for _, one := range domain.AlertCatalog {

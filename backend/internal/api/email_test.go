@@ -42,7 +42,11 @@ func (f *fakeMailbox) ListNew(
 ) ([]provider.MailMessage, json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.messages, json.RawMessage(`{"last_uid":1}`), nil
+	out := make([]provider.MailMessage, 0, len(f.messages))
+	for _, message := range f.messages {
+		out = append(out, vouchedFor(message))
+	}
+	return out, json.RawMessage(`{"last_uid":1}`), nil
 }
 
 // Fetch answers a message the reader has already been past, which is what a
@@ -52,10 +56,17 @@ func (f *fakeMailbox) Fetch(_ context.Context, messageID string) (provider.MailM
 	defer f.mu.Unlock()
 	for _, message := range f.messages {
 		if message.ID == messageID {
-			return message, true, nil
+			return vouchedFor(message), true, nil
 		}
 	}
 	return provider.MailMessage{}, false, nil
+}
+
+// vouchedFor is a message as a mail service that checks senders hands it over:
+// verified, unless the test says what the doubt is.
+func vouchedFor(message provider.MailMessage) provider.MailMessage {
+	message.SenderVerified = message.SenderDoubt == ""
+	return message
 }
 
 func (f *fakeMailbox) Verify(context.Context) error {

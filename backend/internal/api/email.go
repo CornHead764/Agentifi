@@ -42,6 +42,7 @@ func init() {
 		rt.Read(http.MethodGet, "/connections/{connection_id}/messages", listEmailMessages)
 		rt.Write(http.MethodPost,
 			"/connections/{connection_id}/messages/{message_id}/reread", rereadEmailMessage)
+		rt.Write(http.MethodPost, "/connections/{connection_id}/messages/{message_id}/accept", acceptEmailMessage)
 
 		rt.Read(http.MethodGet, "/messages", listAllEmailMessages)
 		rt.Read(http.MethodGet, "/messages/{message_id}/text", readEmailMessageText)
@@ -128,6 +129,7 @@ type EmailPollResponse struct {
 	OTPs         int    `json:"otps"`
 	Unrecognised int    `json:"unrecognised"`
 	Proposed     int    `json:"proposed"`
+	Held         int    `json:"held"`
 	Failed       int    `json:"failed"`
 	Error        string `json:"error"`
 }
@@ -345,7 +347,7 @@ func pollEmailConnection(env *Env, w http.ResponseWriter, r *http.Request, sp au
 	return writeJSON(w, http.StatusOK, EmailPollResponse{
 		Read: result.Read, Bills: result.Bills, Rules: result.Rules, OTPs: result.OTPs,
 		Unrecognised: result.Unrecognised, Proposed: result.Proposed,
-		Failed: result.Failed, Error: result.Error,
+		Held: result.Held, Failed: result.Failed, Error: result.Error,
 	})
 }
 
@@ -373,6 +375,20 @@ func listEmailMessages(env *Env, w http.ResponseWriter, r *http.Request, sp auth
 // parsers. The poll skips logged messages, so this is how a new rule reaches
 // old mail.
 func rereadEmailMessage(env *Env, w http.ResponseWriter, r *http.Request, sp auth.SpaceContext) error {
+	return readLoggedAgain(env, w, r, sp, (*service.Mailbox).Reread)
+}
+
+// acceptEmailMessage files what a held message said it would. It is a person's
+// word that the sender is real, so dispatchDeniedRoutes keeps it from the
+// assistant, which reads the same mail.
+func acceptEmailMessage(env *Env, w http.ResponseWriter, r *http.Request, sp auth.SpaceContext) error {
+	return readLoggedAgain(env, w, r, sp, (*service.Mailbox).Accept)
+}
+
+func readLoggedAgain(
+	env *Env, w http.ResponseWriter, r *http.Request, sp auth.SpaceContext,
+	read func(*service.Mailbox, context.Context, store.SpaceID, uuid.UUID, uuid.UUID) (store.BillEmail, error),
+) error {
 	connection, err := emailConnection(r, env, sp)
 	if err != nil {
 		return err
@@ -381,9 +397,9 @@ func rereadEmailMessage(env *Env, w http.ResponseWriter, r *http.Request, sp aut
 	if err != nil {
 		return err
 	}
-	row, err := NewMailbox(env).Reread(r.Context(), sp.ID(), connection.ID, id)
+	row, err := read(NewMailbox(env), r.Context(), sp.ID(), connection.ID, id)
 	switch {
-	case errors.Is(err, service.ErrMailAlreadyRead):
+	case errors.Is(err, service.ErrMailAlreadyRead), errors.Is(err, service.ErrMailNotHeld):
 		return errConflict("%s", err.Error())
 	case errors.Is(err, service.ErrMailGone):
 		return errNotFound("Message")
@@ -450,6 +466,7 @@ func NewMailbox(env *Env) *service.Mailbox {
 		mailbox.Relays = env.Cfg.EmailOTPRelays
 		mailbox.Forwarders = env.Cfg.EmailForwarders
 		mailbox.PrivateHosts = env.Cfg.EmailPrivateHosts
+		mailbox.AuthServers = env.Cfg.EmailAuthServers
 		mailbox.PollEvery = env.Cfg.EmailPollEvery
 		if env.Cfg.EmailLookbackDays > 0 {
 			mailbox.Lookback = time.Duration(env.Cfg.EmailLookbackDays) * 24 * time.Hour

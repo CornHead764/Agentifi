@@ -110,6 +110,10 @@ var Settings = []Setting{
 	{Key: "EMAIL_PRIVATE_HOSTS", Group: "Bill mailbox", Kind: KindList,
 		Label: "Mail servers on your network",
 		Help:  "IMAP servers a mailbox may use although they are on a private network, comma-separated."},
+	{Key: "EMAIL_AUTH_SERVERS", Group: "Bill mailbox", Kind: KindList,
+		Label: "Servers that check senders",
+		Help: "The name each IMAP host's mail service puts on its Authentication-Results, as " +
+			"imap host=name, comma-separated. Office 365 and Gmail need none."},
 
 	{Key: "ASSISTANT_ALLOWED_HOSTS", Group: "Assistant", Kind: KindList, Live: true,
 		Label: "Allowed model hosts",

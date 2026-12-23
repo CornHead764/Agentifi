@@ -267,6 +267,7 @@ The watched mailbox is connected in the app. These tune it:
 | `EMAIL_OTP_RELAYS` | unset | addresses an SMS-to-email forwarder sends relayed codes from, comma-separated |
 | `EMAIL_FORWARDERS` | unset | addresses beyond the mailbox's own domain whose forwarded mail is read as the original |
 | `EMAIL_PRIVATE_HOSTS` | unset | IMAP servers a mailbox may use although they are on a private network, comma-separated; any other private address is refused |
+| `EMAIL_AUTH_SERVERS` | unset | the name each IMAP host's mail service puts on its `Authentication-Results`, as `imap.example.org=mx.example.org`, comma-separated; Office 365 and Gmail need none ([whose mail is believed](connectors/bills.md#whose-mail-is-believed)) |
 
 ## The assistant
 

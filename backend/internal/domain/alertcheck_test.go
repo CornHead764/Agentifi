@@ -355,6 +355,7 @@ var raisedByAConnector = map[domain.AlertType]bool{
 	domain.AlertBillPullFailed:        true,
 	domain.AlertMerchantPullFailed:    true,
 	domain.AlertEmailConnectionFailed: true,
+	domain.AlertMailHeld:              true,
 	domain.AlertBackupFailed:          true,
 }
 

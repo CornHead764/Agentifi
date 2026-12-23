@@ -54,6 +54,9 @@ var dispatchDeniedRoutes = []string{
 	"/bills/challenges/{challenge_id}/answer",
 	"/email/connections/{connection_id}/sign-in",
 	"/email/connections/{connection_id}/secret",
+	// Not a credential, but a person's word that a mail nobody could verify is
+	// real, about words the assistant may have read.
+	"/email/connections/{connection_id}/messages/{message_id}/accept",
 	// Drafting a rule is a question to the model, so from a conversation it is
 	// the model asking itself.
 	"/email/messages/{message_id}/suggest-rule",
@@ -372,6 +375,11 @@ func humanOnlyRefusal(path string) error {
 		return fmt.Errorf("%s asks the model to draft a rule, which from here is asking "+
 			"yourself. Read the message with read_endpoint and propose the rule with "+
 			"change_endpoint POST /email/rules instead", path)
+	}
+	if underRoutePattern("/email/connections/{connection_id}/messages/{message_id}/accept", path) {
+		return fmt.Errorf("%s says a mail whose sender could not be verified is real, so the person "+
+			"does it themself and it is not reachable from here. Give them this link, which opens "+
+			"it: [Open Recent mail](/settings/email)", path)
 	}
 	if underRoutePattern("/simplifi-import", path) {
 		return fmt.Errorf("%s fills this space from a Simplifi export the person uploads "+

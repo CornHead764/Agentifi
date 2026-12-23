@@ -413,6 +413,7 @@ The alerts, in Settings → Notifications under Bills with push on by default:
 | Bill sign-in needs a code | a challenge is waiting and nothing answered it |
 | Bill pull stopped | a pull failed, once per failing streak; "needs you to sign in again" when the session was the reason, and it opens that sign-in |
 | Mailbox stopped reading | the mailbox failed at least two reads in a row over at least an hour |
+| Emailed bill waiting for you | a mail that would file something is held because its sender is not verified; in the app only by default |
 
 ### What the provider showed
 
@@ -590,7 +591,8 @@ as the provider sent it. A forwarded one is unwrapped (its sender and date
 taken from the quoted header block) only when it came from an address at the
 watched mailbox's own domain or one listed in `EMAIL_FORWARDERS`; a "From:"
 line in a stranger's mail is a claim, not a sender. The card's **Folder** is
-what the reader watches.
+what the reader watches. Either way a mail files something on its own only
+when [its sender is verified](#whose-mail-is-believed).
 
 The watched folder is read every 30 minutes (`EMAIL_POLL_MINUTES`), starting
 30 days back on the first pass. A mail a parser or a rule recognises becomes
@@ -600,6 +602,45 @@ attachment is filed as the statement. A bill with no PDF is printed to one
 from its headers and body, by Chrome with JavaScript off, offline and every
 request aborted, so printing tells the sender nothing; a mail that may carry
 a sign-in code is never printed.
+
+### Whose mail is believed
+
+Anybody can write any address in From. So a mail files a bill, or posts a
+rule's transaction, on its own only when the mailbox's own mail service
+vouches for the sender. Anything else that would is **held**: nothing is
+written, Recent mail says what the mail would file and what is in doubt, an
+*Emailed bill waiting for you* alert goes out, and **Accept** files it.
+Accepting fetches the mail again and files exactly what the row said; if the
+mail now reads differently it stays held with its new figures. The assistant
+cannot accept a mail.
+
+Verified means **DMARC passed for the domain in From**, as recorded by the
+mailbox's own service in `Authentication-Results`. A sender can put that header
+in a mail too, so which one counts matters
+(`internal/provider/mailsender.go`):
+
+- **Office 365** puts no name on its results. They stand above the `Received`
+  line of the server that took the mail in from outside
+  (`*.mail.protection.outlook.com`), where no sender can write, so only
+  results above the topmost such line are read. A mail redirected within the
+  tenant keeps them.
+- **Mail sent inside the tenant** is not checked for DMARC. It counts when it
+  never came through that server, Exchange marked it
+  `X-MS-Exchange-Organization-AuthAs: Internal` (a header it strips from mail
+  arriving from anywhere else), and its address is at the mailbox's own domain.
+- **Gmail** names itself `mx.google.com`, and only the topmost results are
+  read, under that name.
+- **Any other IMAP host** vouches for nobody until `EMAIL_AUTH_SERVERS` gives
+  the name its results carry, for example `imap.example.org=mx.example.org`.
+  Until then every bill in such a mailbox is held.
+
+For a **forwarded** mail the sender to verify is whoever forwarded it. What
+they quote cannot be checked, so a mailbox rule that forwards everything passes
+on what it is sent; a redirect does not have that gap.
+
+A sender whose domain publishes no DMARC record is held even if SPF and DKIM
+pass (`dmarc=bestguesspass`). One-time codes are not affected: a code only ever
+answers a sign-in that is already waiting.
 
 ### Office 365, by device code
 
@@ -633,9 +674,10 @@ it and keeps the mailbox row, folder and log.
 Each mailbox shows the folder it watches and when it was last read; **Read
 now** runs one immediately. **Recent mail** lists the last 50 messages with
 what the reader made of each: *Filed a bill*, *Answered a code*, *Posted by
-rule*, *Not a bill*, *Kept for you to read*, or *Could not file: …*. A row's
-menu offers **Ask the assistant**, **Suggest a rule** and, for a message
-nothing was made of, **Read again**, which runs the reader over it once more
+rule*, *Not a bill*, *Waiting for you: …* with **Accept**
+([above](#whose-mail-is-believed)), *Kept for you to read*, or *Could not
+file: …*. A row's menu offers **Ask the assistant**, **Suggest a rule** and,
+for a message nothing was made of, **Read again**, which runs the reader over it once more
 (a row that already produced something is refused).
 
 ### Mail rules

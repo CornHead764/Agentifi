@@ -23,9 +23,14 @@ type MailMessage struct {
 	// ProviderID is Graph's message id or IMAP's UID.
 	ProviderID string
 	// Sender is the bare address, lower-cased.
-	Sender     string
-	Subject    string
-	ReceivedAt time.Time
+	Sender string
+	// SenderVerified says the mailbox's own mail service vouches for Sender,
+	// and SenderDoubt is one clause on why it does not. The zero value is a
+	// sender nobody checked.
+	SenderVerified bool
+	SenderDoubt    string
+	Subject        string
+	ReceivedAt     time.Time
 	// Text is empty for an HTML-only mail; the caller strips HTML once.
 	Text        string
 	HTML        string

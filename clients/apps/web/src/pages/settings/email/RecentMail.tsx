@@ -16,6 +16,7 @@ import { ApiError } from '@/lib/api'
 import { useAssistantStatus } from '@/lib/clients/assistant'
 import { useBillConnections, type BillConnection } from '@/lib/clients/bills'
 import {
+  useAcceptMailboxMessage,
   useRecentMail,
   useRereadMailboxMessage,
   useSuggestMailRule,
@@ -135,6 +136,7 @@ function MailRow({
   const navigate = useNavigate()
   const progress = useProgressToast()
   const reread = useRereadMailboxMessage()
+  const accept = useAcceptMailboxMessage()
   const suggest = useSuggestMailRule()
   const suggestFailed = (error: unknown) =>
     show({
@@ -183,6 +185,17 @@ function MailRow({
     })
   }
 
+  const acceptIt = () =>
+    void progress(
+      `Filing ${subject}…`,
+      accept.mutateAsync({ connectionId: message.connection_id, messageId: message.id }),
+      (updated) =>
+        updated.outcome === 'held'
+          ? { title: 'That mail reads differently now', description: describeOutcome(updated) }
+          : { title: describeOutcome(updated) },
+      (error) => ({ title: describeRereadFailure(error), tone: 'error' }),
+    )
+
   return (
     <ConnectorRow
       title={<span className="mailbox-log__subject">{subject}</span>}
@@ -193,6 +206,17 @@ function MailRow({
           {describeOutcome(message)}
           {provider === null ? '' : ` · ${provider}`}
           {unkept === null ? '' : ` · ${unkept}`}
+          {offers.accept ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={accept.isPending}
+              aria-label={`Accept ${subject}`}
+              onClick={acceptIt}
+            >
+              {accept.isPending ? 'Filing…' : 'Accept'}
+            </Button>
+          ) : null}
           {message.document_id ? <StatementButton documentId={message.document_id} /> : null}
           {/* The log row has no account or date, so this is the narrow
               open-this-row deep link. */}

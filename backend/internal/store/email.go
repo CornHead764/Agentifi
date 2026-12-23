@@ -84,6 +84,10 @@ const (
 	// for a person.
 	EmailOutcomeProposed = "proposed"
 	EmailOutcomeRule     = "rule"
+	// EmailOutcomeHeld: a bill or a rule's transaction whose sender nobody
+	// vouched for. Nothing is written until a person accepts it; the note says
+	// what would be.
+	EmailOutcomeHeld = "held"
 	// EmailOutcomeFailed: the reader could not finish. Not retried; the note
 	// says why.
 	EmailOutcomeFailed = "failed"

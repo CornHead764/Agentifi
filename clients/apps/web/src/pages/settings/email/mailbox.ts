@@ -49,6 +49,7 @@ export function describePollResult(result: MailboxPollResult): string {
   if (result.bills > 0) parts.push(`${plural(result.bills, 'bill')} filed`)
   if (result.rules > 0) parts.push(`${result.rules} posted by ${result.rules === 1 ? 'a rule' : 'rules'}`)
   if (result.otps > 0) parts.push(`${plural(result.otps, 'code')} answered`)
+  if (result.held > 0) parts.push(`${result.held} waiting for you to accept`)
   if (result.proposed > 0) parts.push(`${result.proposed} kept for you to read`)
   if (result.failed > 0) parts.push(`${result.failed} could not be filed`)
   if (result.unrecognised > 0)
@@ -73,6 +74,8 @@ export function describeOutcome(
       return 'Not a bill'
     case 'proposed':
       return 'Kept for you to read'
+    case 'held':
+      return note === '' ? 'Waiting for you to accept it' : `Waiting for you: ${note}`
     case 'rule':
       return 'Posted by rule'
     case 'failed':
@@ -87,6 +90,7 @@ export interface MailRowOffers {
   ask: MailOffer
   suggest: MailOffer
   reread: boolean
+  accept: boolean
 }
 
 /**
@@ -94,6 +98,7 @@ export interface MailRowOffers {
  * code offers neither assistant item, since its text is withheld from the
  * assistant too. Without an assistant the items stay, switched off. Only a
  * mail nothing was made of is offered a reread; the resource refuses others.
+ * One held for its sender is offered both that and to be accepted as it reads.
  */
 export function mailRowOffers(
   message: Pick<MailboxMessage, 'outcome'>,
@@ -104,7 +109,11 @@ export function mailRowOffers(
   return {
     ask: assistant,
     suggest: assistant,
-    reread: message.outcome === 'unrecognised' || message.outcome === 'failed',
+    reread:
+      message.outcome === 'unrecognised' ||
+      message.outcome === 'failed' ||
+      message.outcome === 'held',
+    accept: message.outcome === 'held',
   }
 }
 

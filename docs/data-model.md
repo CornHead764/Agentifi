@@ -788,7 +788,8 @@ row it was paired with (`transaction_id`, unique, `ON DELETE SET NULL`).
 `bill_challenges` is a sign-in waiting on a code from a person.
 `email_connections` are the watched mailboxes, `mail_rules` read a bill or a
 payment out of a message, and `bill_emails` is the log of each message seen
-and its `outcome`, unique on `(connection_id, message_id)`. See
+and its `outcome`, unique on `(connection_id, message_id)`; `held` is one that
+would write something and waits for a person, its sender unverified. See
 [`connectors/bills.md`](connectors/bills.md).
 
 `documents` is one stored file's metadata (the bytes live in the storage

@@ -46,6 +46,7 @@ var connectorRaisedAlerts = map[AlertType]bool{
 	AlertBillPullFailed:        true,
 	AlertMerchantPullFailed:    true,
 	AlertEmailConnectionFailed: true,
+	AlertMailHeld:              true,
 	AlertBackupFailed:          true,
 }
 

@@ -20,8 +20,18 @@ import { timeAgo } from '@agentifi/core/format'
 /** `graph` (Office 365) signs in by device code: it refuses a password. */
 export type MailboxKind = 'graph' | 'imap'
 
-/** `proposed` went to the assistant; `rule` was claimed by a household mail rule. */
-export type MailOutcome = 'bill' | 'otp' | 'unrecognised' | 'proposed' | 'failed' | 'rule'
+/**
+ * `proposed` went to the assistant; `rule` was claimed by a household mail rule;
+ * `held` would file something and waits for a person, its sender unverified.
+ */
+export type MailOutcome =
+  | 'bill'
+  | 'otp'
+  | 'unrecognised'
+  | 'proposed'
+  | 'held'
+  | 'failed'
+  | 'rule'
 
 export interface EmailConnection {
   id: Uuid
@@ -87,6 +97,7 @@ export interface MailboxPollResult {
   otps: number
   unrecognised: number
   proposed: number
+  held: number
   failed: number
   error: string
 }
@@ -421,6 +432,16 @@ export function rereadMailboxMessage(
   )
 }
 
+/** Files what a held message's note says it would, on the person's word for its sender. */
+export function acceptMailboxMessage(
+  connectionId: Uuid,
+  messageId: Uuid,
+): Promise<MailboxMessage> {
+  return api.post<MailboxMessage>(
+    `/email/connections/${connectionId}/messages/${messageId}/accept`,
+  )
+}
+
 export function useMailRules() {
   return useQuery({
     queryKey: [...EMAIL_KEY, 'rules'],
@@ -463,6 +484,15 @@ export function useRereadMailboxMessage() {
   return useInvalidatingMutation(
     ({ connectionId, messageId }: { connectionId: Uuid; messageId: Uuid }) =>
       rereadMailboxMessage(connectionId, messageId),
+    [EMAIL_KEY, BILLS_KEY, invalidateOccurrenceWrites, TRANSACTIONS_KEY],
+    { failure: false },
+  )
+}
+
+export function useAcceptMailboxMessage() {
+  return useInvalidatingMutation(
+    ({ connectionId, messageId }: { connectionId: Uuid; messageId: Uuid }) =>
+      acceptMailboxMessage(connectionId, messageId),
     [EMAIL_KEY, BILLS_KEY, invalidateOccurrenceWrites, TRANSACTIONS_KEY],
     { failure: false },
   )

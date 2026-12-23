@@ -22,6 +22,7 @@ function pollResult(over: Partial<MailboxPollResult> = {}): MailboxPollResult {
     otps: 0,
     unrecognised: 0,
     proposed: 0,
+    held: 0,
     failed: 0,
     error: '',
     ...over,
@@ -100,6 +101,12 @@ describe('what one read did', () => {
     )
   })
 
+  it('counts what waits to be accepted', () => {
+    expect(describePollResult(pollResult({ read: 1, held: 1 }))).toBe(
+      'Read 1 message: 1 waiting for you to accept',
+    )
+  })
+
   it('carries the mailbox’s own words on a failure, and no counts', () => {
     expect(describePollResult(pollResult({ error: 'the consent was revoked' }))).toBe(
       'Could not read the mailbox: the consent was revoked',
@@ -122,6 +129,9 @@ describe('what became of one message', () => {
       'Could not file: no amount in the body',
     )
     expect(describeOutcome({ outcome: 'failed', note: '  ' })).toBe('Could not file it')
+    expect(describeOutcome({ outcome: 'held', note: 'A bill of 120.00.' })).toBe(
+      'Waiting for you: A bill of 120.00.',
+    )
   })
 })
 
@@ -131,6 +141,7 @@ describe('what a recent-mail row offers', () => {
       ask: 'offered',
       suggest: 'offered',
       reread: false,
+      accept: false,
     })
   })
 
@@ -139,6 +150,7 @@ describe('what a recent-mail row offers', () => {
       ask: 'disabled',
       suggest: 'disabled',
       reread: true,
+      accept: false,
     })
   })
 
@@ -149,12 +161,18 @@ describe('what a recent-mail row offers', () => {
       ask: 'absent',
       suggest: 'absent',
       reread: false,
+      accept: false,
     })
   })
 
   it('reads again only a message nothing was made of', () => {
     expect(mailRowOffers({ outcome: 'failed' }, true).reread).toBe(true)
     expect(mailRowOffers({ outcome: 'bill' }, true).reread).toBe(false)
+  })
+
+  it('offers to accept only a message held for its sender', () => {
+    expect(mailRowOffers({ outcome: 'held' }, true)).toMatchObject({ accept: true, reread: true })
+    expect(mailRowOffers({ outcome: 'proposed' }, true).accept).toBe(false)
   })
 })
 

@@ -33,6 +33,9 @@ type IMAPMailbox struct {
 	Folder   string
 	// PrivateHosts are the server names allowed to be on a private network.
 	PrivateHosts []string
+	// AuthServer is the name this mailbox's mail service puts on its
+	// Authentication-Results; see MailAuthServer. Empty vouches for nobody.
+	AuthServer string
 
 	// nil means imapclient.DialTLS.
 	Dial func(address string, options *imapclient.Options) (*imapclient.Client, error)
@@ -242,6 +245,8 @@ func (m *IMAPMailbox) assemble(
 		return MailMessage{}, err
 	}
 	message := assembleIMAPMessage(buffer.Envelope, parts, bodies)
+	message.SenderVerified, message.SenderDoubt = m.checkSender(
+		buffer.Envelope, parseMailHeaders(bodies[imapHeaderKey]), message.Sender)
 	message.ProviderID = strconv.FormatUint(uint64(buffer.UID), 10)
 	return message, nil
 }
@@ -249,10 +254,9 @@ func (m *IMAPMailbox) assemble(
 func (m *IMAPMailbox) fetchParts(
 	client *imapclient.Client, uid imap.UID, parts []imapPart,
 ) (map[string][]byte, error) {
-	if len(parts) == 0 {
-		return nil, nil
-	}
-	options := &imap.FetchOptions{}
+	options := &imap.FetchOptions{BodySection: []*imap.FetchItemBodySection{{
+		Specifier: imap.PartSpecifierHeader, Partial: &imap.SectionPartial{Offset: 0, Size: mailHeadBytes},
+	}}}
 	for _, part := range parts {
 		section := &imap.FetchItemBodySection{Part: part.Path}
 		if part.Kind != imapPartPDF {
@@ -267,10 +271,52 @@ func (m *IMAPMailbox) fetchParts(
 	out := map[string][]byte{}
 	for _, buffer := range buffers {
 		for _, section := range buffer.BodySection {
+			if section.Section.Specifier == imap.PartSpecifierHeader {
+				out[imapHeaderKey] = section.Bytes
+				continue
+			}
 			out[imapPartKey(section.Section.Part)] = section.Bytes
 		}
 	}
 	return out, nil
+}
+
+// imapHeaderKey is where fetchParts puts the message's header, beside its
+// numbered parts.
+const imapHeaderKey = "header"
+
+// checkSender reads what the mailbox's mail service made of the sender. Office
+// 365 is read the same through IMAP as through Graph; any other service is
+// known by the name it puts on its results.
+func (m *IMAPMailbox) checkSender(
+	envelope *imap.Envelope, headers []MailHeader, sender string,
+) (bool, string) {
+	if len(envelope.From) != 1 {
+		return false, "it names more than one sender, or none"
+	}
+	if strings.EqualFold(strings.TrimSpace(m.Host), microsoftIMAPHost) {
+		return microsoftSender(headers, sender, m.Username)
+	}
+	return namedServerSender(headers, sender, m.AuthServer)
+}
+
+const microsoftIMAPHost = "outlook.office365.com"
+
+// MailAuthServer is the name the mail service behind an IMAP host puts on its
+// Authentication-Results: Gmail's, or the one named holds for the host as
+// "host=name". Empty is a host nobody named one for.
+func MailAuthServer(host string, named []string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	for _, one := range named {
+		forHost, name, ok := strings.Cut(one, "=")
+		if ok && strings.ToLower(strings.TrimSpace(forHost)) == host {
+			return strings.TrimSpace(name)
+		}
+	}
+	if host == "imap.gmail.com" {
+		return "mx.google.com"
+	}
+	return ""
 }
 
 // imapBodyBytes is as much of a text or HTML body as is read, and

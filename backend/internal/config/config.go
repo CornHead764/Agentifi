@@ -153,6 +153,9 @@ type Config struct {
 	// EmailPrivateHosts are the IMAP servers allowed to be on a private
 	// network. Any other is refused, since any member may name one.
 	EmailPrivateHosts []string
+	// EmailAuthServers name, as "imap host=name", the server whose
+	// Authentication-Results are believed in a mailbox at that host.
+	EmailAuthServers []string
 
 	// The server a connection is claimed from is the one its setup token
 	// names, so there is no SimpleFIN address to configure.
@@ -337,6 +340,7 @@ func (e *envReader) config() *Config {
 		EmailOTPRelays:    e.list("EMAIL_OTP_RELAYS", "", ","),
 		EmailForwarders:   e.list("EMAIL_FORWARDERS", "", ","),
 		EmailPrivateHosts: e.list("EMAIL_PRIVATE_HOSTS", "", ","),
+		EmailAuthServers:  e.list("EMAIL_AUTH_SERVERS", "", ","),
 
 		SimpleFINEnabled: e.bool("SIMPLEFIN_ENABLED", false),
 

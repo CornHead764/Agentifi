@@ -39,7 +39,9 @@ func (s *stubMailbox) ListNew(
 	}
 	var batch []provider.MailMessage
 	if s.cursor < len(s.batches) {
-		batch = s.batches[s.cursor]
+		for _, message := range s.batches[s.cursor] {
+			batch = append(batch, vouchedFor(message))
+		}
 		s.cursor++
 	}
 	return batch, json.RawMessage(`{"last_uid":` + itoa(s.cursor) + `}`), nil
@@ -51,11 +53,18 @@ func (s *stubMailbox) Fetch(_ context.Context, messageID string) (provider.MailM
 	for _, batch := range s.batches {
 		for _, message := range batch {
 			if message.ID == messageID {
-				return message, true, nil
+				return vouchedFor(message), true, nil
 			}
 		}
 	}
 	return provider.MailMessage{}, false, nil
+}
+
+// vouchedFor is a message as a mail service that checks senders hands it over:
+// verified, unless the test says what the doubt is.
+func vouchedFor(message provider.MailMessage) provider.MailMessage {
+	message.SenderVerified = message.SenderDoubt == ""
+	return message
 }
 
 func itoa(n int) string {

@@ -172,8 +172,8 @@ func TestGraphMailboxFollowsTheDeltaLinkAndRefreshes(t *testing.T) {
 
 	graph.mu.Lock()
 	defer graph.mu.Unlock()
-	require.Equal(t, tokensBefore+2, graph.tokens,
-		"one token for the read and one more after the refusal")
+	require.Equal(t, tokensBefore+3, graph.tokens,
+		"one token for the read, one more after the refusal, and one for the message's header")
 	require.Equal(t, "refresh-2", mailbox.RotatedSecret(),
 		"the rolled refresh token comes back so the poll can re-seal it")
 }

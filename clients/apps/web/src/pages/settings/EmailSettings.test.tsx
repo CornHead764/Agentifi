@@ -290,11 +290,22 @@ describe('the email settings page', () => {
           rule_id: 'rule-water',
           bill_connection_id: 'conn-water',
         },
+        {
+          ...recent[0],
+          id: 'log-held',
+          subject: 'Your gas bill is ready',
+          outcome: 'held',
+          note: 'A bill of 80.00 due 2026-10-21. billing@gas.example.invalid could not be verified.',
+        },
       ])
     })
 
     expect(markup).toContain('Files a bill on Example Water')
     expect(markup).toContain('Filed a bill · Example Water')
+    expect(markup).toContain('Waiting for you: A bill of 80.00 due 2026-10-21.')
+    expect(markup.match(/aria-label="Accept [^"]*"/g)).toEqual([
+      'aria-label="Accept Your gas bill is ready"',
+    ])
     expect(markup).toContain('Statement')
     expect(markup).not.toContain('Emailed bills')
   })

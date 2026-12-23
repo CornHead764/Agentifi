@@ -387,6 +387,24 @@ export const SETTINGS = {
       transaction_id: null,
       bill_connection_id: null,
     },
+    {
+      id: id('mmsg', 3),
+      connection_id: MAILBOX,
+      message_id: '<sample-3@example.com>',
+      received_at: '2026-06-12T09:00:00Z',
+      sender: 'billing@example.com',
+      subject: 'Your statement is ready',
+      biller: 'email-only',
+      outcome: 'held',
+      note:
+        'A bill of 120.00 due 2026-06-26 on ••••5678. billing@example.com could not be ' +
+        "verified: its mail service's check of the sender says dmarc=fail.",
+      bill_id: null,
+      document_id: null,
+      rule_id: null,
+      transaction_id: null,
+      bill_connection_id: null,
+    },
   ],
   'GET /email/rules': [
     mailRule(1, 'Coffee receipts', 'transaction'),
