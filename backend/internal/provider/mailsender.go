@@ -146,33 +146,29 @@ func namedServerSender(headers []MailHeader, sender, name string) (verified bool
 
 // dmarcPass says whether one server's results hold a DMARC pass for domain,
 // and what they hold instead. DMARC is the check that ties the domain shown in
-// From to one that SPF or DKIM proved. Results naming it more than once are
-// not a pass: a part of them repeats what the sender sent.
+// From to one that SPF or DKIM proved. Results naming it more than once, in a
+// comment or a quote as much as anywhere, are not a pass: a part of them
+// repeats what the sender sent.
 func dmarcPass(results, domain string) (pass bool, doubt string) {
 	plain, ok := withoutComments(results)
-	if !ok || domain == "" {
+	if !ok || domain == "" || strings.Count(strings.ToLower(results), "dmarc") != 1 {
 		return false, ""
 	}
-	seen, result, from := 0, "", ""
+	result, from := "", ""
 	for _, part := range strings.Split(plain, ";") {
 		fields := strings.Fields(strings.ToLower(part))
-		for i, field := range fields {
-			if !strings.HasPrefix(field, "dmarc=") {
-				continue
-			}
-			seen++
-			if i == 0 {
-				result = strings.TrimPrefix(field, "dmarc=")
-				for _, property := range fields[1:] {
-					if named, found := strings.CutPrefix(property, "header.from="); found {
-						from = named
-					}
-				}
+		if len(fields) == 0 || !strings.HasPrefix(fields[0], "dmarc=") {
+			continue
+		}
+		result = strings.TrimPrefix(fields[0], "dmarc=")
+		for _, property := range fields[1:] {
+			if named, found := strings.CutPrefix(property, "header.from="); found {
+				from = named
 			}
 		}
 	}
 	switch {
-	case seen != 1:
+	case result == "":
 		return false, ""
 	case result != "pass":
 		return false, "its mail service's check of the sender says dmarc=" + plainWord(result)

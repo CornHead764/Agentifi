@@ -589,7 +589,9 @@ tenant, which needs no licence. Move billing mail into it with a rule on the
 primary mailbox. Prefer **redirect** over forward: a redirected mail arrives
 as the provider sent it. A forwarded one is unwrapped (its sender and date
 taken from the quoted header block) only when it came from an address at the
-watched mailbox's own domain or one listed in `EMAIL_FORWARDERS`; a "From:"
+watched mailbox's own domain or one listed in `EMAIL_FORWARDERS`. A mailbox at
+a public provider such as gmail.com shares its domain with strangers, so there
+only its own address and the listed ones count. A "From:"
 line in a stranger's mail is a claim, not a sender. The card's **Folder** is
 what the reader watches. Either way a mail files something on its own only
 when [its sender is verified](#whose-mail-is-believed).

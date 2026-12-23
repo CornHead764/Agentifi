@@ -166,3 +166,13 @@ func TestCheckingSendersSaysWhatWouldBeHeldAndWritesNothing(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, before, after)
 }
+
+func TestSharingAPublicMailDomainDoesNotMakeAForwarderTheHousehold(t *testing.T) {
+	mailbox := &Mailbox{Forwarders: []string{"sam@gmail.com"}}
+	for sender, want := range map[string]bool{
+		"stranger@gmail.com": false, "bills@gmail.com": true, "sam@gmail.com": true, "": false,
+	} {
+		require.Equal(t, want, mailbox.forwardedByTheHousehold(sender, "bills@gmail.com"), sender)
+	}
+	require.True(t, mailbox.forwardedByTheHousehold("alex@home.example", "bills@home.example"))
+}

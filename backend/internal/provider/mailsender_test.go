@@ -86,6 +86,11 @@ func TestExchangeVouchesOnlyThroughWhatItAddedItself(t *testing.T) {
 			head: exchangeInside + "Authentication-Results: dmarc=pass header.from=utility.example;" +
 				"dmarc=fail header.from=utility.example\r\n" + exchangeFrontDoor, doubt: senderUnchecked,
 		},
+		"a comment left to swallow the real result": {
+			head: exchangeInside + "Authentication-Results: spf=fail smtp.mailfrom=x;dmarc=pass" +
+				" header.from=utility.example;(;dmarc=fail header.from=utility.example;)\r\n" +
+				exchangeFrontDoor, doubt: senderUnchecked,
+		},
 		"an open quote": {
 			head: exchangeInside + "Authentication-Results: spf=none smtp.mailfrom=\"x;" +
 				"dmarc=pass header.from=utility.example\r\n" + exchangeFrontDoor, doubt: senderUnchecked,

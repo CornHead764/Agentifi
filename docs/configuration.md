@@ -265,7 +265,7 @@ The watched mailbox is connected in the app. These tune it:
 | `EMAIL_POLL_MINUTES` | `30` | how often it is read |
 | `EMAIL_LOOKBACK_DAYS` | `30` | how far back its first read goes |
 | `EMAIL_OTP_RELAYS` | unset | addresses an SMS-to-email forwarder sends relayed codes from, comma-separated |
-| `EMAIL_FORWARDERS` | unset | addresses beyond the mailbox's own domain whose forwarded mail is read as the original |
+| `EMAIL_FORWARDERS` | unset | addresses beyond the mailbox's own domain whose forwarded mail is read as the original; at a public provider such as gmail.com, every address but the mailbox's own |
 | `EMAIL_PRIVATE_HOSTS` | unset | IMAP servers a mailbox may use although they are on a private network, comma-separated; any other private address is refused |
 | `EMAIL_AUTH_SERVERS` | unset | the name each IMAP host's mail service puts on its `Authentication-Results`, as `imap.example.org=mx.example.org`, comma-separated; Office 365 and Gmail need none ([whose mail is believed](connectors/bills.md#whose-mail-is-believed)) |
 

@@ -1203,7 +1203,7 @@ func (m *Mailbox) readAgain(
 	if err != nil {
 		return store.BillEmail{}, err
 	}
-	if !found {
+	if !found || message.ID != row.MessageID {
 		return store.BillEmail{}, ErrMailGone
 	}
 
@@ -1462,9 +1462,29 @@ func (m *Mailbox) forwardedByTheHousehold(sender, watched string) bool {
 			return true
 		}
 	}
+	watched = strings.ToLower(strings.TrimSpace(watched))
+	if sender != "" && sender == watched {
+		return true
+	}
 	_, senderDomain, ok := strings.Cut(sender, "@")
-	_, watchedDomain, watchedOK := strings.Cut(strings.ToLower(watched), "@")
-	return ok && watchedOK && senderDomain != "" && senderDomain == watchedDomain
+	_, watchedDomain, watchedOK := strings.Cut(watched, "@")
+	return ok && watchedOK && senderDomain != "" && senderDomain == watchedDomain &&
+		!sharedMailDomains[senderDomain]
+}
+
+// sharedMailDomains are where anybody can have an address, so sharing one with
+// the watched mailbox says nothing. A forwarder at one is named in Forwarders.
+var sharedMailDomains = map[string]bool{
+	"gmail.com": true, "googlemail.com": true,
+	"outlook.com": true, "hotmail.com": true, "live.com": true, "msn.com": true,
+	"yahoo.com": true, "ymail.com": true, "rocketmail.com": true, "aol.com": true,
+	"icloud.com": true, "me.com": true, "mac.com": true,
+	"proton.me": true, "protonmail.com": true, "pm.me": true,
+	"fastmail.com": true, "fastmail.fm": true, "zoho.com": true, "zohomail.com": true,
+	"gmx.com": true, "gmx.net": true, "gmx.de": true, "web.de": true, "mail.com": true,
+	"yandex.com": true, "tutanota.com": true, "tuta.com": true, "hey.com": true,
+	"comcast.net": true, "att.net": true, "sbcglobal.net": true, "verizon.net": true,
+	"charter.net": true, "spectrum.net": true, "cox.net": true,
 }
 
 // mailMessage strips here rather than in either provider, so an HTML-only mail

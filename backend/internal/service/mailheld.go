@@ -91,6 +91,12 @@ func billSaid(bill billmail.Bill) string {
 	if account := textutil.FirstNonBlank(bill.MaskedNumber, bill.ExternalID); account != "" {
 		said += " on " + account
 	}
+	if bill.HasMinimumDue {
+		said += fmt.Sprintf(", %s at least", bill.MinimumDue)
+	}
+	if !bill.AutopayOn.IsZero() {
+		said += fmt.Sprintf(", paid automatically on %s", bill.AutopayOn)
+	}
 	return said
 }
 
