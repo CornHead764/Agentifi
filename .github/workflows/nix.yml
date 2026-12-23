@@ -7,7 +7,7 @@ name: nix
 on:
   pull_request:
   push:
-    branches: [fix/mail-sender-and-pull-limit]
+    branches: [master]
 
 jobs:
   check:
