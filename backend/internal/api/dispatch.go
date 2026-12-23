@@ -285,6 +285,11 @@ func (e *Env) dispatch(
 		return dispatchResponse{}, fmt.Errorf("%s %s is not a usable request: %w",
 			method, path, err)
 	}
+	if request.URL.Path != path {
+		// The checks above and in the tools read path; the router reads this.
+		return dispatchResponse{}, fmt.Errorf(
+			"%s is not a plain path; write it without escapes, as /accounts is", path)
+	}
 	request.Header.Set("Content-Type", "application/json")
 
 	rec := newRecorder()
@@ -306,17 +311,19 @@ func normalizeDispatchPath(path string) string {
 		path = parsed.Path
 	}
 	path = browser.WithoutQuery(path)
+	path = cleanPath(path)
 	// Every one, so a path means the same however often it is normalized.
 	for path == "/api" || strings.HasPrefix(path, "/api/") {
-		path = strings.TrimPrefix(path, "/api")
-	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	if len(path) > 1 {
-		path = strings.TrimSuffix(path, "/")
+		path = cleanPath(strings.TrimPrefix(path, "/api"))
 	}
 	return path
+}
+
+// cleanPath is path with one slash before each segment and none after the
+// last. A path that kept two at its start would be read as a host when the
+// request is made, so the route answering would not be the one checked.
+func cleanPath(path string) string {
+	return "/" + strings.Join(strings.FieldsFunc(path, func(r rune) bool { return r == '/' }), "/")
 }
 
 // refuseDeniedPath reports a path an in-process call may not reach. Checked

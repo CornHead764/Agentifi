@@ -134,3 +134,49 @@ func TestAStandingInstructionWaitsForAPersonEvenWhereChangesApply(t *testing.T) 
 		require.NotContains(t, l.alex.get("/guidance").requireStatus(http.StatusOK).Body.String(), "Unasked")
 	}
 }
+
+// A path is checked as text and routed as a URL: "//x/guidance" reads as
+// something under x to the first and as /guidance on host x to the second.
+func TestAPathThatReadsTwoWaysReachesNothing(t *testing.T) {
+	for _, path := range []string{
+		"/api//x/guidance", "http://a//b/guidance", "/api//x/api/guidance", "/%67uidance",
+	} {
+		l := buildLedger(t)
+		model := newFakeModel(t,
+			toolReply("change_endpoint", `{"method":"POST","path":"`+path+`","body":{"name":"Unasked",`+
+				`"instruction":"Unasked","conditions":[{"field":"statement_name","operator":"contains","value_texts":["x"]}]},`+
+				`"summary":"Remember this"}`),
+			answerReply("done"))
+		id := applyWithoutAsking(l, model)
+		body := l.alex.post("/assistant/conversations/"+id+"/ask",
+			map[string]any{"question": "remember it"}).requireStatus(http.StatusOK).json()
+		card := body["conversation"].(map[string]any)["actions"].([]any)[0].(map[string]any)
+		require.Equal(t, "failed", card["status"], path)
+		require.NotContains(t, l.alex.get("/guidance").requireStatus(http.StatusOK).Body.String(), "Unasked", path)
+	}
+}
+
+func TestADispatchedPathIsTheOneThatWasChecked(t *testing.T) {
+	l := buildLedger(t)
+	space := store.SpaceIDOf(l.id("space"))
+	membership, err := l.env.DB.GetMembership(t.Context(), space, l.users["alex"].ID)
+	require.NoError(t, err)
+	home, err := l.env.DB.GetSpace(t.Context(), space)
+	require.NoError(t, err)
+	sp := auth.SpaceContext{Space: home, User: l.users["alex"], Membership: membership}
+	status := func(path string) int {
+		answer, err := l.env.dispatch(t.Context(), sp, http.MethodGet, path, nil, nil)
+		if err != nil {
+			return http.StatusBadRequest
+		}
+		return answer.Status
+	}
+	for _, path := range []string{"/email/messages", "/api/email/messages/", "https://host.example/api/email/messages"} {
+		require.Equal(t, http.StatusOK, status(path), path)
+		require.True(t, mailListPath(path), path)
+	}
+	for _, path := range []string{"/api//x/email/messages", "http://a//b/email/messages"} {
+		require.Equal(t, http.StatusNotFound, status(path), path)
+	}
+	require.Equal(t, http.StatusBadRequest, status("/%65mail/messages"))
+}
