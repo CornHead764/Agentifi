@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/CornHead764/agentifi/backend/internal/browser"
 	"github.com/CornHead764/agentifi/backend/internal/browser/agent"
 	"github.com/CornHead764/agentifi/backend/internal/domain"
 	"github.com/CornHead764/agentifi/backend/internal/merchants"
@@ -82,7 +83,7 @@ func (e Merchants) Fetch(
 func (e Merchants) fetchOnce(
 	ctx context.Context, module merchants.Module, storageState json.RawMessage,
 	sinceDays int, skip, filed map[string]bool, refundChecks []string, notes *merchants.Notes,
-) (provider.MerchantFetchResult, error) {
+) (out provider.MerchantFetchResult, failed error) {
 	call := merchants.Call{
 		Ctx: ctx, Session: storageState, SinceDays: sinceDays,
 		SkipDetails: skip, Invoiced: filed, RefundChecks: refundChecks, Notes: notes, Now: e.Now,
@@ -102,7 +103,16 @@ func (e Merchants) fetchOnce(
 		if err != nil {
 			return provider.MerchantFetchResult{}, err
 		}
-		defer closeOpened(module, opened)
+		var held agent.Hold
+		held.Attach(opened)
+		shut := func() { held.Release(func(page browser.Page) { forgetPage(module, page) }) }
+		defer shut()
+		beat := e.cutOff(ctx, merchants.Name(module), func() browser.Page { return opened.Page }, shut)
+		defer func() {
+			if late := beat(); late != nil {
+				out, failed = provider.MerchantFetchResult{}, late
+			}
+		}()
 		if opened.Page == nil {
 			return provider.MerchantFetchResult{}, agentError(provider.ErrAgentFailed,
 				"the browser opened with no page")

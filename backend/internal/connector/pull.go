@@ -59,10 +59,11 @@ func (e Bills) ResumePull(ctx context.Context, sessionID string) (provider.BillP
 // runPull is the whole of a pull. `parked` is the session a challenge stopped
 // an earlier attempt on; its token is the one the answer minted, so nothing is
 // refreshed. A failure carries the page it happened on, taken before the
-// browser closes.
+// browser closes. When ctx ends the pull is given up on, whatever the page is
+// doing (cutOff).
 func (e Bills) runPull(
 	ctx context.Context, module billers.Module, request provider.BillPullRequest, parked *session,
-) (_ provider.BillPull, failed error) {
+) (out provider.BillPull, failed error) {
 	s := parked
 	if s == nil {
 		s = e.open(module)
@@ -81,6 +82,12 @@ func (e Bills) runPull(
 		failed = s.Pictured(failed)
 		if !parking && parked == nil {
 			e.close(s)
+		}
+	}()
+	beat := e.heldTo(ctx, s)
+	defer func() {
+		if late := beat(); late != nil {
+			out, failed, parking = provider.BillPull{}, late, false
 		}
 	}()
 
@@ -144,7 +151,9 @@ func (e Bills) runPull(
 		if err != nil {
 			return provider.BillPull{}, err
 		}
-		s.Attach(opened)
+		if err := s.attach(ctx, opened); err != nil {
+			return provider.BillPull{}, err
+		}
 	}
 
 	call := e.call(ctx, s)
@@ -266,7 +275,7 @@ func (e Bills) runPull(
 
 	bills, dropped := provider.CoerceBills(result.Bills)
 	payments, unpaid := provider.CoercePayments(result.Payments)
-	out := provider.BillPull{
+	out = provider.BillPull{
 		Bills: bills, Payments: payments,
 		Notes:       append(append(s.notes.List(), dropped...), unpaid...),
 		Trail:       e.trailOf(s),
@@ -528,7 +537,7 @@ func (e Bills) Keepalive(
 
 func (e Bills) runKeepalive(
 	ctx context.Context, module billers.Module, profile, site, sessionState string,
-) (provider.BillKeepalive, error) {
+) (out provider.BillKeepalive, failed error) {
 	s := e.open(module)
 	s.profile = profile
 	s.site = site
@@ -567,11 +576,19 @@ func (e Bills) runKeepalive(
 		s.notes.Addf("%s has no kept session to touch", billerName(module))
 		return provider.BillKeepalive{OK: true, Notes: s.notes.List()}, nil
 	}
+	beat := e.heldTo(ctx, s)
+	defer func() {
+		if late := beat(); late != nil {
+			out, failed = provider.BillKeepalive{}, late
+		}
+	}()
 	opened, err := e.opener(module, agent.Open{Profile: profile, State: []byte(sessionState), Note: s.notes.Trace})
 	if err != nil {
 		return provider.BillKeepalive{}, err
 	}
-	s.Attach(opened)
+	if err := s.attach(ctx, opened); err != nil {
+		return provider.BillKeepalive{}, err
+	}
 	if opened.Page == nil {
 		return provider.BillKeepalive{OK: true, Notes: s.notes.List()}, nil
 	}
@@ -586,7 +603,7 @@ func (e Bills) runKeepalive(
 	if signedIn && opened.PinCookies != nil {
 		opened.PinCookies(s.notes.Trace)
 	}
-	out := provider.BillKeepalive{OK: true, SignedIn: signedIn, Notes: s.notes.List()}
+	out = provider.BillKeepalive{OK: true, SignedIn: signedIn, Notes: s.notes.List()}
 	if !signedIn {
 		out.Reason = cmp.Or(where.Prompt, where.State)
 	}

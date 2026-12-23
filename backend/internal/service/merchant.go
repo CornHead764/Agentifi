@@ -57,7 +57,10 @@ type Merchants struct {
 	// household's mailbox. Nil is no mailbox.
 	MailedCode func(ctx context.Context, spaceID store.SpaceID, merchant domain.MerchantID, since time.Time) (string, bool)
 	HasMailbox func(ctx context.Context, spaceID store.SpaceID) bool
-	Log        *slog.Logger
+	// PullGrace is how long past a pull's bound the engine has to let go; zero
+	// takes engineGrace.
+	PullGrace time.Duration
+	Log       *slog.Logger
 }
 
 func NewMerchants(st *store.Store) *Merchants { return &Merchants{base: newBase(st)} }
@@ -1562,7 +1565,9 @@ func (a *Merchants) pullTracked(
 			}
 		}
 	}
-	result, err := agent.Fetch(ctx, account.Merchant, json.RawMessage(state), days, known, invoiced, refundChecks, credential)
+	result, err := answered(ctx, &merchantPulls, accountID, a.PullGrace, func() (provider.MerchantFetchResult, error) {
+		return agent.Fetch(ctx, account.Merchant, json.RawMessage(state), days, known, invoiced, refundChecks, credential)
+	})
 	if err != nil {
 		shot := failureShot(err, "")
 		detail := err.Error()
@@ -1753,6 +1758,8 @@ func (a *Merchants) PullDue(ctx context.Context, since time.Time) int {
 }
 
 func (a *Merchants) pullDue(ctx context.Context, account store.MerchantAccount) bool {
+	ctx, cancel := context.WithTimeout(ctx, pullTimeout)
+	defer cancel()
 	report, err := a.pull(ctx, account.SpaceID, account.ID, 0, false)
 	switch {
 	case errors.Is(err, ErrPullRunning):

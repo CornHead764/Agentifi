@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -14,7 +15,13 @@ import (
 // pullClaims is which connections have a pull running in this process.
 // Process-wide because a service is built per request. Two pulls of one
 // connection would be two browsers on one profile, which the engine refuses.
-type pullClaims struct{ running sync.Map }
+//
+// A claim is held by the pull and by its call into the engine, which can
+// outlast it (see answered), and is free once both have let go.
+type pullClaims struct {
+	mu      sync.Mutex
+	holders map[uuid.UUID]int
+}
 
 var (
 	billPulls     pullClaims
@@ -22,15 +29,41 @@ var (
 )
 
 func (c *pullClaims) claim(id uuid.UUID) bool {
-	_, taken := c.running.LoadOrStore(id, struct{}{})
-	return !taken
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.holders[id] > 0 {
+		return false
+	}
+	c.hold(id)
+	return true
 }
 
-func (c *pullClaims) release(id uuid.UUID) { c.running.Delete(id) }
+// join holds id beside whoever holds it already.
+func (c *pullClaims) join(id uuid.UUID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.hold(id)
+}
+
+func (c *pullClaims) hold(id uuid.UUID) {
+	if c.holders == nil {
+		c.holders = map[uuid.UUID]int{}
+	}
+	c.holders[id]++
+}
+
+func (c *pullClaims) release(id uuid.UUID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.holders[id]--; c.holders[id] <= 0 {
+		delete(c.holders, id)
+	}
+}
 
 func (c *pullClaims) held(id uuid.UUID) bool {
-	_, held := c.running.Load(id)
-	return held
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.holders[id] > 0
 }
 
 // ErrPullRunning is a pull asked for while one of the same connection is
@@ -75,6 +108,10 @@ func MerchantPullProgress(id uuid.UUID) (PullProgress, bool) {
 func trackMerchantPull(ctx context.Context, id uuid.UUID) (context.Context, func()) {
 	started := time.Now()
 	hear := func(line string) {
+		if ctx.Err() != nil {
+			// The engine of a pull that was given up on, still winding down.
+			return
+		}
 		merchantPullProgress.Store(id, PullProgress{Line: line, StartedAt: started, UpdatedAt: time.Now()})
 	}
 	hear("Starting the update")
@@ -85,6 +122,52 @@ func trackMerchantPull(ctx context.Context, id uuid.UUID) (context.Context, func
 // sign-in starts, and an Update now whose page went away. Without it a
 // provider that never answers would hold the claim for the process's life.
 const pullTimeout = 10 * time.Minute
+
+// engineGrace is how long past the end of a call's context the engine has to
+// photograph the page and close the browser before nothing waits for it.
+const engineGrace = 30 * time.Second
+
+// answered makes one call into the engine for id and stops waiting for it a
+// grace after ctx ends, whatever the engine is doing. A call left behind holds
+// id's claim until it returns, so no second browser opens on its profile.
+func answered[T any](
+	ctx context.Context, claims *pullClaims, id uuid.UUID, grace time.Duration, call func() (T, error),
+) (T, error) {
+	type answer struct {
+		value T
+		err   error
+	}
+	if grace <= 0 {
+		grace = engineGrace
+	}
+	done := make(chan answer, 1)
+	claims.join(id)
+	go func() {
+		var got answer
+		defer func() {
+			if raised := recover(); raised != nil {
+				got.err = fmt.Errorf("the connector stopped on a fault: %v", raised)
+			}
+			claims.release(id)
+			done <- got
+		}()
+		got.value, got.err = call()
+	}()
+	select {
+	case got := <-done:
+		return got.value, got.err
+	case <-ctx.Done():
+	}
+	late := time.NewTimer(grace)
+	defer late.Stop()
+	select {
+	case got := <-done:
+		return got.value, got.err
+	case <-late.C:
+		var none T
+		return none, ctx.Err()
+	}
+}
 
 // recordTimeout bounds writing how a pull ended, which runs detached from the
 // pull's own bound: that bound running out can be why the pull ended.

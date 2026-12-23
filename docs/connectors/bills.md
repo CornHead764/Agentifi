@@ -394,6 +394,14 @@ challenge expires and the next Update now asks afresh.
 **Something else fails**: the site changed, the browser would not start. The
 card shows the error.
 
+**The site never answers.** A pull has ten minutes (`pullTimeout`, the same for
+a merchant's), and a keep-alive as long. When they run out the engine
+photographs the page and closes the browser, which is what ends a page call in
+progress, and the pull is recorded as failed. If the engine has not let go half
+a minute later the pull is recorded without it and the scheduler moves on; the
+connection counts as pulling until the engine does let go, so no second
+browser opens on its profile.
+
 A pull that stopped on a page keeps a masked screenshot of it until the next
 pull that gets in, and the card's note offers **Show screenshot** (see
 [the page a run failed on](README.md#the-page-a-run-failed-on)).

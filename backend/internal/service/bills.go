@@ -53,8 +53,11 @@ type Bills struct {
 	Between time.Duration
 	// PullTimeout bounds one connection's pull; zero takes pullTimeout.
 	PullTimeout time.Duration
-	Log         *slog.Logger
-	Now         func() time.Time
+	// PullGrace is how long past that bound the engine has to let go; zero
+	// takes engineGrace.
+	PullGrace time.Duration
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 func NewBills(st *store.Store) *Bills { return &Bills{base: newBase(st), store: st} }
@@ -1536,9 +1539,9 @@ func (b *Bills) ForgetCredential(ctx context.Context, spaceID store.SpaceID, con
 
 // Pull reads one connection's bills and files what it finds. A kept password is
 // sent along, and the engine signs in with it only when the kept session does
-// not serve. The pull is bounded by pullBound, so a provider's portal that
-// never answers stops the connection's own pull rather than the scheduler's
-// whole pass, and outlives an on-demand caller whose own request context
+// not serve. The pull is bounded by pullBound, whatever its engine is doing, so
+// a provider's portal that never answers stops the connection's own pull rather
+// than the scheduler's whole pass, and outlives an on-demand caller whose own request context
 // drops, since a pull cut off part way has neither its bills nor its "last
 // pulled" stamp written.
 //
@@ -1651,7 +1654,9 @@ func (b *Bills) pullOnce(
 		return BillPullResult{}, err
 	}
 
-	pulled, err := agent.Pull(ctx, request)
+	pulled, err := answered(ctx, &billPulls, connectionID, b.PullGrace, func() (provider.BillPull, error) {
+		return agent.Pull(ctx, request)
+	})
 	if err != nil {
 		detail := err.Error()
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -1719,7 +1724,11 @@ func (b *Bills) answer(
 		}
 	}
 
-	resumed, err := agent.ResumePull(ctx, challenge.AgentSession)
+	ctx, cancel := context.WithTimeout(ctx, b.pullBound())
+	defer cancel()
+	resumed, err := answered(ctx, &billPulls, connection.ID, b.PullGrace, func() (provider.BillPull, error) {
+		return agent.ResumePull(ctx, challenge.AgentSession)
+	})
 	switch {
 	case errors.Is(err, provider.ErrAgentConflict):
 		// The sign-in has not moved on, which for a push approval means the tap has
@@ -2195,8 +2204,19 @@ func (b *Bills) KeepaliveDue(ctx context.Context, now time.Time) int {
 		if err != nil {
 			continue
 		}
-		answer, err := agent.Keepalive(ctx, string(connection.Biller),
-			billProfileID(connection), connection.Site, session)
+		touching, cancel := context.WithTimeout(ctx, b.pullBound())
+		answer, err := answered(touching, &billPulls, connection.ID, b.PullGrace,
+			func() (provider.BillKeepalive, error) {
+				return agent.Keepalive(touching, string(connection.Biller),
+					billProfileID(connection), connection.Site, session)
+			})
+		cancel()
+		if errors.Is(err, context.DeadlineExceeded) {
+			// Stamped, or a page that hangs would hold every tick for as long.
+			if err := b.store.MarkBillKeepalive(ctx, connection.SpaceID, connection.ID, now); err != nil {
+				b.log().Error("bills: recording a keepalive", "connection", connection.DisplayName(), "error", err)
+			}
+		}
 		if err != nil {
 			b.log().Warn("bills: keepalive failed",
 				"biller", connection.Biller, "connection", connection.DisplayName(), "error", err)

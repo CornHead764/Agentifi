@@ -417,14 +417,6 @@ func forgetPage(module any, page browser.Page) {
 	}
 }
 
-// closeOpened lets go of a browser no session holds.
-func closeOpened(module any, opened *OpenBrowser) {
-	forgetPage(module, opened.Page)
-	if opened.Close != nil {
-		opened.Close()
-	}
-}
-
 // CancelSignIn gives up a sign-in nobody finished. A bill connection's profile
 // is claimed for as long as the session lives (two Chromiums on one user data
 // directory corrupt it), so without this an abandoned sign-in blocks the next

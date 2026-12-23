@@ -182,11 +182,13 @@ which a person applies through in-process dispatch. The automation worker is
   server's time zone; a server asleep through the window catches up once when
   it wakes. In order, each under its own panic guard: re-valuing physical
   assets, the day's balance snapshot, exchange rates, purging unlinked
-  documents, pruning expired and revoked sessions, the merchant order pulls, the
-  bill pulls (after expiring unanswered challenges, and with session
-  keep-alives), polling the watched mailbox on its own shorter interval, the
-  SimpleFIN sync of each due connection, and last the per-account cash-flow
-  forecasts, so they read what the sync brought in. The claim query lets two
+  documents, pruning expired and revoked sessions, the SimpleFIN sync of each
+  due connection, the merchant order pulls, the bill pulls (after expiring
+  unanswered challenges, and with session keep-alives), polling the watched
+  mailbox on its own shorter interval, and last the per-account cash-flow
+  forecasts, so they read what the rest brought in. The banks come before
+  anything that drives a browser, so a site that hangs does not hold up the
+  balances. The claim query lets two
   servers share a database without syncing a connection twice.
 - **The automation worker** (`service.Automations.Work`), which runs the
   assistant's automations and fails runs a restart interrupted.

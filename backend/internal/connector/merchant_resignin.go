@@ -42,7 +42,7 @@ func keyAnswers(where merchants.State, credential provider.MerchantCredential) b
 func (e Merchants) signInAgain(
 	ctx context.Context, module merchants.Module, lapsed json.RawMessage,
 	credential provider.MerchantCredential, notes *merchants.Notes,
-) (_ json.RawMessage, _ *provider.MerchantFetchResult, failed error) {
+) (session json.RawMessage, ended *provider.MerchantFetchResult, failed error) {
 	var seed json.RawMessage
 	if _, handedOver := handedOverKind(lapsed); !handedOver {
 		seed = lapsed
@@ -59,6 +59,12 @@ func (e Merchants) signInAgain(
 	s.Attach(opened)
 	defer s.Shut()
 	defer func() { failed = s.Pictured(failed) }()
+	beat := e.heldTo(ctx, s)
+	defer func() {
+		if late := beat(); late != nil {
+			session, ended, failed = nil, nil, late
+		}
+	}()
 	if opened.Page == nil {
 		return nil, nil, agentError(provider.ErrAgentFailed, "the browser opened with no page")
 	}

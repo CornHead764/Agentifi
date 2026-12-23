@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/CornHead764/agentifi/backend/internal/browser"
 	"github.com/CornHead764/agentifi/backend/internal/browser/agent"
 	"github.com/CornHead764/agentifi/backend/internal/domain"
 	"github.com/CornHead764/agentifi/backend/internal/merchants"
@@ -36,12 +37,21 @@ func (e Merchants) BackfillInvoices(
 			"%s's invoice pages need a browser session", merchants.Name(module))
 	}
 
-	return guarded(e.Engine, merchants.Name(module), "the invoice backfill", func() (provider.MerchantBackfillResult, error) {
+	return guarded(e.Engine, merchants.Name(module), "the invoice backfill", func() (out provider.MerchantBackfillResult, failed error) {
 		opened, err := e.opener(module, agent.Open{State: storageState})
 		if err != nil {
 			return provider.MerchantBackfillResult{}, err
 		}
-		defer closeOpened(module, opened)
+		var held agent.Hold
+		held.Attach(opened)
+		shut := func() { held.Release(func(page browser.Page) { forgetPage(module, page) }) }
+		defer shut()
+		beat := e.cutOff(ctx, merchants.Name(module), func() browser.Page { return opened.Page }, shut)
+		defer func() {
+			if late := beat(); late != nil {
+				out, failed = provider.MerchantBackfillResult{}, late
+			}
+		}()
 		if opened.Page == nil {
 			return provider.MerchantBackfillResult{}, agentError(provider.ErrAgentFailed,
 				"the browser opened with no page")

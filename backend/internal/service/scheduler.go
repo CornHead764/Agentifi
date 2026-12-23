@@ -218,6 +218,13 @@ func (s *Scheduler) RunDue(ctx context.Context) int {
 		}
 	})
 
+	// The banks before anything that drives a browser: a site that hangs costs
+	// its own pull's time, and the balances must not wait for it.
+	ran, synced := s.syncDue(ctx, now)
+	if ctx.Err() != nil {
+		return ran
+	}
+
 	// Merchant accounts, in the banks' window, so card charges have posted.
 	s.guard(ctx, "amazon", func() {
 		if s.Merchants != nil && !s.PullsOff {
@@ -256,8 +263,7 @@ func (s *Scheduler) RunDue(ctx context.Context) int {
 		s.Mail.PollDue(ctx, now.Add(-every))
 	})
 
-	ran, finished := s.syncDue(ctx, now)
-	if !finished {
+	if !synced || ctx.Err() != nil {
 		return ran
 	}
 
