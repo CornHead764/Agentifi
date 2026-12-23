@@ -140,6 +140,7 @@ func TestAStandingInstructionWaitsForAPersonEvenWhereChangesApply(t *testing.T) 
 func TestAPathThatReadsTwoWaysReachesNothing(t *testing.T) {
 	for _, path := range []string{
 		"/api//x/guidance", "http://a//b/guidance", "/api//x/api/guidance", "/%67uidance",
+		"http://a/%2567uidance", "/x/../guidance",
 	} {
 		l := buildLedger(t)
 		model := newFakeModel(t,
@@ -179,4 +180,20 @@ func TestADispatchedPathIsTheOneThatWasChecked(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, status(path), path)
 	}
 	require.Equal(t, http.StatusBadRequest, status("/%65mail/messages"))
+}
+
+// Every spelling a gate reads as /guidance or as nothing: never one the router
+// reads as /guidance and the gate does not.
+func TestAPathNormalizedOnceIsNormalized(t *testing.T) {
+	for _, path := range []string{
+		"/guidance", "/api/guidance/", "/guidance ?x", "/guidance /", "/ guidance", "http://h/guidance%20",
+		"http://h/api/%20/api/guidance", "/api/ /api/guidance", "//guidance", "/guidance\t#x",
+		"/api//x/guidance", "/%2fguidance", "", " ", "/",
+	} {
+		once := normalizeDispatchPath(path)
+		require.Equal(t, once, normalizeDispatchPath(once), "%q", path)
+	}
+	for _, path := range []string{"/guidance", "/api/guidance/", "/guidance ?x", "http://h/guidance%20"} {
+		require.Equal(t, "/guidance", normalizeDispatchPath(path), "%q", path)
+	}
 }

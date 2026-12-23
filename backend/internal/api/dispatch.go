@@ -301,8 +301,25 @@ func (e *Env) dispatch(
 }
 
 // normalizeDispatchPath forgives the shapes a model will produce: an "/api"
-// prefix, a whole URL, or an attached query string.
+// prefix, a whole URL, or an attached query string. Its answer is one it would
+// give back unchanged, because a path is normalized when it is checked and
+// again when it is dispatched, and both have to mean the same route.
 func normalizeDispatchPath(path string) string {
+	for range dispatchPathPasses {
+		next := normalizeOnce(path)
+		if next == path {
+			return path
+		}
+		path = next
+	}
+	return ""
+}
+
+// dispatchPathPasses is far more than any path a model writes by mistake takes
+// to settle; one that takes more is refused as no path at all.
+const dispatchPathPasses = 10
+
+func normalizeOnce(path string) string {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return ""
@@ -310,10 +327,8 @@ func normalizeDispatchPath(path string) string {
 	if parsed, err := url.Parse(path); err == nil && parsed.Host != "" {
 		path = parsed.Path
 	}
-	path = browser.WithoutQuery(path)
-	path = cleanPath(path)
-	// Every one, so a path means the same however often it is normalized.
-	for path == "/api" || strings.HasPrefix(path, "/api/") {
+	path = cleanPath(browser.WithoutQuery(path))
+	if path == "/api" || strings.HasPrefix(path, "/api/") {
 		path = cleanPath(strings.TrimPrefix(path, "/api"))
 	}
 	return path
