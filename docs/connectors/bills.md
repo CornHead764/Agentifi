@@ -638,6 +638,9 @@ For a **forwarded** mail the sender to verify is whoever forwarded it. What
 they quote cannot be checked, so a mailbox rule that forwards everything passes
 on what it is sent; a redirect does not have that gap.
 
+`agentifi mail-senders` fetches the newest mails that have filed something and
+says which would be held if they arrived now, and why. It writes nothing.
+
 A sender whose domain publishes no DMARC record is held even if SPF and DKIM
 pass (`dmarc=bestguesspass`). One-time codes are not affected: a code only ever
 answers a sign-in that is already waiting.

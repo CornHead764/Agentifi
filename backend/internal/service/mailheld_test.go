@@ -139,3 +139,30 @@ func TestMailThatWouldWriteNothingIsNotHeld(t *testing.T) {
 	require.Zero(t, result.Held)
 	require.Equal(t, 1, result.Unrecognised)
 }
+
+func TestCheckingSendersSaysWhatWouldBeHeldAndWritesNothing(t *testing.T) {
+	received := time.Date(2026, time.September, 30, 7, 0, 0, 0, time.UTC)
+	fixture := newMailFixture(t, []provider.MailMessage{
+		alliantMail("<m1@mail.example.invalid>", received),
+		alliantMail("<m2@mail.example.invalid>", received.Add(time.Hour)),
+		alliantMail("<m3@mail.example.invalid>", received.Add(2*time.Hour)),
+	})
+	_, err := fixture.mailbox.Poll(t.Context(), fixture.space, fixture.connection.ID)
+	require.NoError(t, err)
+	before, err := db(t).ListBillEmails(t.Context(), fixture.space, fixture.connection.ID, 10)
+	require.NoError(t, err)
+	fixture.reader.batches = [][]provider.MailMessage{{
+		alliantMail("<m1@mail.example.invalid>", received),
+		doubted(alliantMail("<m2@mail.example.invalid>", received.Add(time.Hour))),
+	}}
+
+	checks, err := fixture.mailbox.CheckSenders(t.Context(), *fixture.connection, 10)
+	require.NoError(t, err)
+	require.Len(t, checks, 3)
+	require.True(t, checks[0].Gone)
+	require.Equal(t, dmarcFailed, checks[1].Doubt)
+	require.True(t, checks[2].Verified)
+	after, err := db(t).ListBillEmails(t.Context(), fixture.space, fixture.connection.ID, 10)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+}

@@ -90,6 +90,8 @@ func run() error {
 		return evalCommand(ctx, cfg, os.Args[2:], os.Stdout, os.Stderr)
 	case "vehicle":
 		return vehicleCommand(ctx, cfg, os.Args[2:])
+	case "mail-senders":
+		return mailSendersCommand(ctx, cfg, os.Args[2:], os.Stdout)
 	case "settle":
 		return settleCommand(ctx, cfg, os.Args[2:])
 	case "help", "-h", "--help":
@@ -119,6 +121,8 @@ func usage() {
   agentifi eval categorize --household <id> [--with-model] [--out report.json]
                      measure categorization on a time-held-out labelled set
   agentifi settle    finish rows an import or sync wrote but failed to settle
+  agentifi mail-senders  say which mail that has filed something came from a
+                     sender the mailbox's mail service vouches for
   agentifi backup    take a backup set into BACKUP_DIR now; backup list lists them
   agentifi restore --from <set|day|latest> --identity <file|->
                      restore a set over the live database (needs --confirm

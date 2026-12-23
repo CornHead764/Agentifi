@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/CornHead764/agentifi/backend/internal/billmail"
 	"github.com/CornHead764/agentifi/backend/internal/domain"
@@ -109,4 +110,58 @@ func ruleWould(rule store.MailRule, message billmail.Message) string {
 	}
 	posting := rulePostings(rule, read, message.ReceivedAt)[0]
 	return named + fmt.Sprintf("%s on %s as %s", posting.Amount, posting.Date, posting.Payee)
+}
+
+// SenderCheck is what the mailbox's mail service made of one logged mail's
+// sender. Address is who sent it: for a forward, whoever forwarded it.
+type SenderCheck struct {
+	ReceivedAt time.Time
+	Address    string
+	Verified   bool
+	Doubt      string
+	// Gone is a mail the mailbox no longer holds, which cannot be checked.
+	Gone bool
+}
+
+// CheckSenders fetches the newest mails that filed something, at most limit of
+// them, and says which would be held if they arrived now. It writes nothing.
+func (m *Mailbox) CheckSenders(
+	ctx context.Context, connection store.EmailConnection, limit int,
+) ([]SenderCheck, error) {
+	secret, err := m.store.EmailSecret(ctx, connection.SpaceID, connection.ID)
+	if err != nil {
+		return nil, err
+	}
+	reader, err := m.open(connection, secret)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.store.ListBillEmails(ctx, connection.SpaceID, connection.ID, 500)
+	if err != nil {
+		return nil, err
+	}
+	var out []SenderCheck
+	for _, row := range rows {
+		if len(out) == limit {
+			break
+		}
+		switch row.Outcome {
+		case store.EmailOutcomeBill, store.EmailOutcomeRule, store.EmailOutcomeProposed, store.EmailOutcomeHeld:
+		default:
+			continue
+		}
+		message, found, err := reader.Fetch(ctx, row.MessageID)
+		if err != nil {
+			return out, err
+		}
+		if !found {
+			out = append(out, SenderCheck{ReceivedAt: row.ReceivedAt, Address: row.Sender, Gone: true})
+			continue
+		}
+		out = append(out, SenderCheck{
+			ReceivedAt: message.ReceivedAt, Address: message.Sender,
+			Verified: message.SenderVerified, Doubt: message.SenderDoubt,
+		})
+	}
+	return out, nil
 }
