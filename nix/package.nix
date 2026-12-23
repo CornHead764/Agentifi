@@ -40,9 +40,10 @@ buildGoModule {
   pname = "agentifi";
   inherit version src;
   modRoot = "backend";
-  # Update when backend/go.sum changes: set to lib.fakeHash, build, and copy
+  # Update when backend/go.sum changes or the code or a test imports another
+  # package of a dependency: set to lib.fakeHash, build, and copy
   # the hash from the error.
-  vendorHash = "sha256-rWTQ9BDa4LrdJOvz8pgp5XKq8hFsuBvgLFHTfmKKy/4=";
+  vendorHash = "sha256-VQyiRKNJDl3JPbSpnD1UL5isKKpA0Ex1IbO8YPhty2o=";
 
   subPackages = [ "cmd/agentifi" ];
   env.CGO_ENABLED = 0;
